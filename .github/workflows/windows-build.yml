@@ -11,11 +11,16 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 1
+      # This repository uses Git's SHA-256 object format, which the hosted
+      # checkout action's Git client currently cannot fetch. Download the
+      # source archive instead; no Git history is needed for this build.
+      - name: Download source archive
+        shell: pwsh
+        run: |
+          curl.exe -fL "https://codeload.github.com/${{ github.repository }}/tar.gz/${{ github.sha }}" -o source.tar.gz
+          if ($LASTEXITCODE -ne 0) { throw "Source archive download failed" }
+          tar -xzf source.tar.gz --strip-components=1
+          if ($LASTEXITCODE -ne 0) { throw "Source archive extraction failed" }
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
@@ -37,4 +42,4 @@ jobs:
         with:
           name: ARCANE-Windows-build
           path: build/arcane.exe
-          if-no-files-found: warn
+          if-no-files-found: error
