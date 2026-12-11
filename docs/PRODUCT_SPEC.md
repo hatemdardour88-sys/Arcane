@@ -33,7 +33,7 @@ ARCANE may take broad interaction inspiration from Arc-style browsers, but must 
 
 ### Performance and memory discipline
 - Keep the native shell lightweight; avoid background polling except for low-frequency tab lifecycle maintenance.
-- Use Qt WebEngine page lifecycle states to freeze inactive tabs and reactivate visible tabs, including both panes of the active Split View.
+- Use Qt WebEngine page lifecycle states to freeze inactive tabs and reactivate visible tabs, including both panes of the active Split View. Never freeze a tab while a WebRTC call or other user-requested real-time session is active.
 - Never discard a tab automatically in the initial release; preserve page state and avoid surprising reloads. Add explicit, user-configurable memory-saving discard only after measurement and testing.
 - Avoid unnecessary animations, duplicate web views, and persistent background services. Keep transitions short, eased, and interruptible.
 - Measure startup time, idle memory, memory with multiple tabs, and recovery when returning to frozen tabs on representative Windows hardware.
@@ -67,6 +67,16 @@ ARCANE may take broad interaction inspiration from Arc-style browsers, but must 
 - Download manager with progress, open, reveal, and remove actions.
 - Site permissions for camera, microphone, location, notifications, clipboard, and pop-ups.
 - Password management must use secure platform-backed storage where feasible; never store plaintext passwords.
+
+### 2.7 Web calling and conferencing
+- Support standards-based WebRTC audio and video calls in supported web apps, including Zoom, WhatsApp Web, and Instagram where the service enables calling in its web client.
+- Preserve browser-engine support for microphone, camera, and real-time audio/video; do not disable these APIs globally as a blanket security measure.
+- Show a clear, per-origin permission prompt before first microphone or camera use. Allow once, allow while using the site, or deny; show active-use indicators and provide a quick way to revoke access.
+- Let users choose available microphone, camera, and audio-output devices where supported by Qt WebEngine and Windows.
+- Support meeting screen sharing only through an explicit, user-initiated screen/window/tab picker. Never allow a site to silently capture the screen.
+- Support fullscreen video and conferencing layouts with a clear exit control.
+- Handle device removal, permission denial, network changes, and call interruptions gracefully; do not freeze or suspend a tab while it has an active call.
+- Test calling on supported web clients. Some services may limit features in browsers they do not officially support; ARCANE must explain such compatibility limits rather than promise every feature will work.
 
 ### 2.7 Home/workspace page
 - Customizable new-tab page.
@@ -139,7 +149,7 @@ Keep browser-engine callbacks isolated from UI-thread work. Use asynchronous mes
 - Reject invalid TLS certificates by default; never add a click-through certificate-error bypass.
 - Block mixed active content and disable insecure content execution.
 - Disable legacy plugins, unrestricted clipboard access, web-triggered window creation, local-file access from local web content, and screen capture by default unless a feature has a justified permission flow.
-- Gate camera, microphone, location, notifications, clipboard, pop-ups, downloads, and fullscreen behind explicit per-site permission decisions; default to deny where practical and provide revocation controls.
+- Gate camera, microphone, screen sharing, location, notifications, clipboard, pop-ups, downloads, and fullscreen behind explicit user-mediated permission decisions; default to deny where practical and provide revocation controls. Camera/microphone use must remain available for WebRTC after permission is granted.
 - Keep regular and private sessions on separate browser profiles and storage. Never share cookies, cache, service workers, or permissions between them.
 - Validate external protocol launches and downloads; require user confirmation before opening external applications or executable files.
 - Treat every website, download, bookmark, imported file, and extension-like integration as untrusted input.
