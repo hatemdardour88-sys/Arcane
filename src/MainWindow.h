@@ -31,6 +31,7 @@ private:
     QString m_currentWorkspace = "Personal";
     QToolButton *m_themeButton = nullptr;
     bool m_darkTheme = true;
+    QString m_themeMode = "Dark";
     QVector<QPair<QUrl, QString>> m_closedTabs;
     QTimer *m_memoryPolicyTimer = nullptr;
     QWebEngineProfile *m_privateProfile = nullptr;
@@ -43,6 +44,7 @@ private:
     void navigateCurrentTab();
     void updateAddressBar();
     void setTheme(bool dark);
+    void setThemeMode(const QString &mode);
     void toggleSidebar();
     QWebEngineView *currentView() const;
     void toggleSplitView();
