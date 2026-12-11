@@ -790,7 +790,9 @@ void MainWindow::showNotesManager()
     search->setPlaceholderText("Search notes");
     auto *list = new QListWidget(leftPanel);
     auto *newFolder = new QPushButton("New folder", leftPanel);
+    auto *onlyThisSite = new QCheckBox("Only this website", leftPanel);
     leftLayout->addWidget(search);
+    leftLayout->addWidget(onlyThisSite);
     leftLayout->addWidget(list, 1);
     leftLayout->addWidget(newFolder);
 
@@ -813,8 +815,10 @@ void MainWindow::showNotesManager()
     auto *add = new QPushButton("New note", editorPanel);
     auto *save = new QPushButton("Save now", editorPanel);
     auto *remove = new QPushButton("Delete", editorPanel);
+    auto *attach = new QPushButton("Attach to current website", editorPanel);
     buttons->addWidget(add);
     buttons->addWidget(save);
+    buttons->addWidget(attach);
     buttons->addWidget(remove);
     editorLayout->addWidget(title);
     editorLayout->addWidget(folder);
@@ -858,10 +862,16 @@ void MainWindow::showNotesManager()
             item->setToolTip(note.value("folder", "General").toString());
             list->addItem(item);
         }
-        for (int i = 0; i < list->count(); ++i)
-            list->item(i)->setHidden(!list->item(i)->text().contains(search->text(), Qt::CaseInsensitive) &&
-                !notes[list->item(i)->data(Qt::UserRole).toInt()].toMap().value("body").toString()
-                    .contains(search->text(), Qt::CaseInsensitive));
+        const QWidget *activeTab = m_tabs ? m_tabs->currentWidget() : nullptr;
+        const bool privateTab = activeTab && activeTab->property("privateMode").toBool();
+        const QString currentSite = (!privateTab && currentView()) ? currentView()->url().toString() : QString();
+        for (int i = 0; i < list->count(); ++i) {
+            const QVariantMap note = notes[list->item(i)->data(Qt::UserRole).toInt()].toMap();
+            const bool textMatch = list->item(i)->text().contains(search->text(), Qt::CaseInsensitive) ||
+                note.value("body").toString().contains(search->text(), Qt::CaseInsensitive);
+            const bool siteMatch = !onlyThisSite->isChecked() || (!currentSite.isEmpty() && note.value("url").toString() == currentSite);
+            list->item(i)->setHidden(!textMatch || !siteMatch);
+        }
         for (int i = 0; i < list->count(); ++i)
             if (list->item(i)->data(Qt::UserRole).toInt() == prior && !list->item(i)->isHidden()) {
                 list->setCurrentRow(i); break;
@@ -891,6 +901,23 @@ void MainWindow::showNotesManager()
     connect(pinned, &QCheckBox::toggled, &dialog, [&, scheduleSave](bool) { scheduleSave(); });
     connect(list, &QListWidget::currentRowChanged, &dialog, loadNote);
     connect(search, &QLineEdit::textChanged, &dialog, [&](const QString &) { refresh(); });
+    connect(onlyThisSite, &QCheckBox::toggled, &dialog, [&](bool) { refresh(); });
+    connect(attach, &QPushButton::clicked, &dialog, [&] {
+        if (selected < 0 || selected >= notes.size()) return;
+        const QWidget *activeTab = m_tabs ? m_tabs->currentWidget() : nullptr;
+        if ((activeTab && activeTab->property("privateMode").toBool()) ||
+            !currentView() || !currentView()->url().isValid() ||
+            currentView()->url().scheme() == "arcane") {
+            QMessageBox::information(&dialog, "Cannot attach",
+                "Open a normal website tab before associating a note with a page.");
+            return;
+        }
+        QVariantMap note = notes[selected].toMap();
+        note["url"] = currentView()->url().toString();
+        notes[selected] = note;
+        settings.setValue("browser/notes", notes);
+        statusBar()->showMessage("Note attached to " + currentView()->url().host(), 2500);
+    });
     connect(add, &QPushButton::clicked, &dialog, [&] {
         saveCurrent();
         const QWidget *activeTab = m_tabs ? m_tabs->currentWidget() : nullptr;
