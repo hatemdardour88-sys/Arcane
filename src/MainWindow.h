@@ -11,6 +11,7 @@ class QTabWidget;
 class QToolButton;
 class QWidget;
 class QWebEngineView;
+class QWebEngineProfile;
 
 class MainWindow final : public QMainWindow
 {
@@ -28,9 +29,11 @@ private:
     bool m_darkTheme = true;
     QVector<QPair<QUrl, QString>> m_closedTabs;
     QTimer *m_memoryPolicyTimer = nullptr;
+    QWebEngineProfile *m_privateProfile = nullptr;
 
     void buildInterface();
-    void addTab(const QUrl &url = QUrl("arcane://newtab"));
+    void addTab(const QUrl &url = QUrl("arcane://newtab"), bool privateMode = false);
+    void addPrivateTab();
     void closeCurrentTab();
     void reopenLastClosedTab();
     void navigateCurrentTab();
