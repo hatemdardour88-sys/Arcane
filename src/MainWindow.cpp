@@ -36,6 +36,7 @@
 #include <QInputDialog>
 #include <QSettings>
 #include <QDateTime>
+#include <QCloseEvent>
 #include <QFormLayout>
 #include <QFileDialog>
 #include <functional>
@@ -187,7 +188,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
         [this](QWebEngineDownloadRequest *download) { handleDownload(download, false); });
     buildInterface();
     setTheme(m_darkTheme);
-    addTab();
+    if (!restoreSession()) addTab();
     m_memoryPolicyTimer = new QTimer(this);
     m_memoryPolicyTimer->setInterval(15000);
     connect(m_memoryPolicyTimer, &QTimer::timeout, this, &MainWindow::applyMemoryPolicy);
@@ -406,6 +407,63 @@ QWebEngineView *MainWindow::currentView() const
     return views.isEmpty() ? nullptr : views.first();
 }
 
+
+
+void MainWindow::saveSession()
+{
+    QVariantList session;
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        QWidget *tab = m_tabs->widget(i);
+        if (!tab || tab->property("privateMode").toBool()) continue;
+        const auto views = tab->findChildren<QWebEngineView *>();
+        if (views.isEmpty()) continue;
+        const QUrl url = views.first()->url();
+        if (!url.isValid() || url.scheme() == "arcane") continue;
+        session.append(QVariantMap{
+            {"url", url.toString()},
+            {"workspace", tab->property("workspace").toString()}
+        });
+    }
+    QSettings settings;
+    settings.setValue("browser/sessionTabs", session);
+    settings.setValue("browser/sessionWorkspace", m_currentWorkspace);
+}
+
+bool MainWindow::restoreSession()
+{
+    QSettings settings;
+    const QVariantList session = settings.value("browser/sessionTabs").toList();
+    if (session.isEmpty()) return false;
+    const QString restoreWorkspace = settings.value("browser/sessionWorkspace", m_currentWorkspace).toString();
+    for (const QVariant &item : session) {
+        const QVariantMap tab = item.toMap();
+        const QString workspace = tab.value("workspace", "Personal").toString();
+        const QUrl url(tab.value("url").toString());
+        if (!url.isValid() || (url.scheme() != "http" && url.scheme() != "https")) continue;
+        m_currentWorkspace = workspace;
+        if (m_workspaceSelector->findText(workspace) < 0) {
+            m_workspaceSelector->addItem(workspace);
+            QStringList names = settings.value("browser/workspaces").toStringList();
+            if (!names.contains(workspace)) {
+                names.append(workspace);
+                settings.setValue("browser/workspaces", names);
+            }
+        }
+        addTab(url);
+    }
+    m_currentWorkspace = restoreWorkspace;
+    if (m_workspaceSelector->findText(restoreWorkspace) < 0)
+        m_workspaceSelector->addItem(restoreWorkspace);
+    m_workspaceSelector->setCurrentText(restoreWorkspace);
+    switchWorkspace(restoreWorkspace);
+    return m_tabs->count() > 0;
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    saveSession();
+    QMainWindow::closeEvent(event);
+}
 
 void MainWindow::cleanupPrivateSession()
 {
