@@ -34,8 +34,10 @@ void applySecureWebSettings(QWebEngineView *view)
     settings->setAttribute(QWebEngineSettings::LocalContentCanAccessFileUrls, false);
     settings->setAttribute(QWebEngineSettings::LocalContentCanAccessRemoteUrls, false);
     settings->setAttribute(QWebEngineSettings::AllowRunningInsecureContent, false);
-    settings->setAttribute(QWebEngineSettings::ScreenCaptureEnabled, false);
-    settings->setAttribute(QWebEngineSettings::FullScreenSupportEnabled, false);
+    // Keep WebRTC conferencing capabilities available. Actual camera, microphone,
+    // and screen-capture access must still be mediated by per-site permission UI.
+    settings->setAttribute(QWebEngineSettings::ScreenCaptureEnabled, true);
+    settings->setAttribute(QWebEngineSettings::FullScreenSupportEnabled, true);
 }
 
 QString newTabHtml(bool dark)
