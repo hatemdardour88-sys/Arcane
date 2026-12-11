@@ -70,7 +70,7 @@ public:
     explicit BasicRequestBlocker(QObject *parent = nullptr)
         : QWebEngineUrlRequestInterceptor(parent)
     {
-        m_blockedHosts = {
+        m_builtinHosts = {
             "doubleclick.net", "googlesyndication.com", "googleadservices.com",
             "googletagmanager.com", "google-analytics.com", "adservice.google.com",
             "ads.yahoo.com", "adnxs.com", "taboola.com", "outbrain.com",
@@ -79,6 +79,7 @@ public:
             "rubiconproject.com", "casalemedia.com", "amplitude.com",
             "branch.io", "adjust.com", "appsflyer.com"
         };
+        m_blockedHosts = m_builtinHosts;
     }
 
     void setEnabled(bool enabled)
@@ -87,7 +88,7 @@ public:
         m_enabled = enabled;
     }
 
-    void addFilterList(const QString &contents)
+    void replaceFilterList(const QString &contents)
     {
         QSet<QString> blocked;
         QSet<QString> allowed;
@@ -106,8 +107,9 @@ public:
             else blocked.insert(host);
         }
         QMutexLocker lock(&m_mutex);
+        m_blockedHosts = m_builtinHosts;
         m_blockedHosts.unite(blocked);
-        m_allowedHosts.unite(allowed);
+        m_allowedHosts = allowed;
     }
 
     void interceptRequest(QWebEngineUrlRequestInfo &info) override
@@ -129,6 +131,7 @@ private:
     }
 
     QMutex m_mutex;
+    QSet<QString> m_builtinHosts;
     QSet<QString> m_blockedHosts;
     QSet<QString> m_allowedHosts;
     bool m_enabled = true;
@@ -156,15 +159,28 @@ QString newTabHtml(bool dark)
     const QString background = dark ? "#111318" : "#f5f6f8";
     const QString foreground = dark ? "#f2f3f5" : "#20232a";
     const QString muted = dark ? "#9298a5" : "#6c7280";
+    QString shortcuts;
+    QSettings settings;
+    const QVariantList links = settings.value("home/shortcuts").toList();
+    for (const QVariant &item : links) {
+        const QVariantMap link = item.toMap();
+        const QUrl url(link.value("url").toString());
+        if (!url.isValid() || (url.scheme() != "https" && url.scheme() != "http")) continue;
+        const QString safeUrl = url.toString(QUrl::FullyEncoded).toHtmlEscaped();
+        const QString safeTitle = link.value("title").toString().toHtmlEscaped();
+        shortcuts += QString("<a class='shortcut' href='%1'>%2</a>").arg(safeUrl, safeTitle);
+    }
     return QString(R"(
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <style>
 *{box-sizing:border-box}body{margin:0;background:%1;color:%2;font:15px 'Segoe UI',sans-serif;min-height:100vh;display:grid;place-items:center}
-main{width:min(680px,88vw);margin-top:-7vh} .mark{font-size:13px;letter-spacing:.34em;color:%3;font-weight:700}
+main{width:min(760px,88vw);margin-top:-7vh}.mark{font-size:13px;letter-spacing:.34em;color:%3;font-weight:700}
 h1{font-size:42px;letter-spacing:-.055em;margin:15px 0 8px;font-weight:650}
 p{color:%3;margin:0 0 30px}.hint{font-size:12px;margin-top:24px}
-</style></head><body><main><div class="mark">A R C A N E</div><h1>A quieter way to browse.</h1><p>Your space on the web starts here.</p><div class="hint">Search with Google from the address bar · Ctrl + L</div></main></body></html>
-)").arg(background, foreground, muted);
+.links{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}.shortcut{display:inline-block;padding:12px 16px;border:1px solid %4;border-radius:12px;color:%2;text-decoration:none;background:%5}.shortcut:hover{filter:brightness(1.1)}
+</style></head><body><main><div class="mark">A R C A N E</div><h1>A quieter way to browse.</h1><p>Your space on the web starts here.</p><div class="links">%6</div><div class="hint">Search with Google from the address bar · Ctrl + L</div></main></body></html>
+)").arg(background, foreground, muted, dark ? "#303540" : "#dfe2e8",
+       dark ? "#20232b" : "#ffffff", shortcuts);
 }
 }
 
@@ -275,6 +291,10 @@ void MainWindow::buildInterface()
         const int current = modes.indexOf(m_themeMode);
         setThemeMode(modes[(current + 1) % modes.size()]);
     });
+    auto *homeSettings = new QPushButton("✦   Customize home", m_sidebar);
+    homeSettings->setObjectName("navItem");
+    side->addWidget(homeSettings);
+    connect(homeSettings, &QPushButton::clicked, this, &MainWindow::customizeHomePage);
     auto *privacy = new QPushButton("⚑   Privacy settings", m_sidebar);
     privacy->setObjectName("navItem");
     side->addWidget(privacy);
@@ -1468,7 +1488,7 @@ void MainWindow::loadFilterLists()
     if (cache.open(QIODevice::ReadOnly | QIODevice::Text)) {
         m_filterCache = QString::fromUtf8(cache.readAll());
         cache.close();
-        m_requestBlocker->addFilterList(m_filterCache);
+        m_requestBlocker->replaceFilterList(m_filterCache);
     }
 
     QSettings settings;
@@ -1481,6 +1501,8 @@ void MainWindow::loadFilterLists()
         "https://easylist.to/easylist/easyprivacy.txt"
     };
     m_pendingFilterReplies = urls.size();
+    m_filterUpdateBuffer.clear();
+    m_filterUpdateHadError = false;
     for (const QString &url : urls) {
         QNetworkRequest request(QUrl(url));
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
@@ -1491,15 +1513,18 @@ void MainWindow::loadFilterLists()
             if (reply->error() == QNetworkReply::NoError) {
                 const QByteArray bytes = reply->readAll();
                 if (!bytes.isEmpty()) {
-                    m_filterCache += QString::fromUtf8(bytes) + "\n";
-                    m_requestBlocker->addFilterList(QString::fromUtf8(bytes));
+                    m_filterUpdateBuffer += QString::fromUtf8(bytes) + "\n";
                 }
             } else {
+                m_filterUpdateHadError = true;
                 statusBar()->showMessage("A filter list could not be updated; cached rules remain active.", 5000);
             }
             reply->deleteLater();
             --m_pendingFilterReplies;
-            if (m_pendingFilterReplies <= 0 && !m_filterCache.isEmpty()) {
+            if (m_pendingFilterReplies <= 0 && !m_filterUpdateHadError &&
+                !m_filterUpdateBuffer.trimmed().isEmpty()) {
+                m_filterCache = m_filterUpdateBuffer;
+                m_requestBlocker->replaceFilterList(m_filterCache);
                 QFile output(cachePath);
                 if (output.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
                     output.write(m_filterCache.toUtf8());
@@ -1511,6 +1536,78 @@ void MainWindow::loadFilterLists()
             }
         });
     }
+}
+
+
+void MainWindow::customizeHomePage()
+{
+    QSettings settings;
+    QVariantList links = settings.value("home/shortcuts").toList();
+    QDialog dialog(this);
+    dialog.setWindowTitle("Customize home page");
+    dialog.resize(640, 420);
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *list = new QListWidget(&dialog);
+    auto *buttons = new QHBoxLayout;
+    auto *add = new QPushButton("Add shortcut", &dialog);
+    auto *edit = new QPushButton("Edit", &dialog);
+    auto *remove = new QPushButton("Remove", &dialog);
+    buttons->addWidget(add); buttons->addWidget(edit); buttons->addWidget(remove);
+    layout->addWidget(new QLabel("Choose the sites that appear on new tabs.", &dialog));
+    layout->addWidget(list, 1); layout->addLayout(buttons);
+    auto refresh = [&] {
+        list->clear();
+        for (const QVariant &v : links) {
+            const QVariantMap link = v.toMap();
+            list->addItem(link.value("title").toString() + "  —  " + link.value("url").toString());
+        }
+    };
+    refresh();
+    connect(add, &QPushButton::clicked, &dialog, [&] {
+        bool ok = false;
+        const QString title = QInputDialog::getText(&dialog, "Shortcut title", "Name:", QLineEdit::Normal, {}, &ok).trimmed();
+        if (!ok || title.isEmpty()) return;
+        const QString input = QInputDialog::getText(&dialog, "Shortcut address", "Website URL:", QLineEdit::Normal, "https://", &ok).trimmed();
+        if (!ok) return;
+        QUrl url = QUrl::fromUserInput(input);
+        if (!url.isValid() || (url.scheme() != "https" && url.scheme() != "http") || url.host().isEmpty()) {
+            QMessageBox::warning(&dialog, "Invalid address", "Enter a valid HTTP or HTTPS website address.");
+            return;
+        }
+        links.append(QVariantMap{{"title", title}, {"url", url.toString()}});
+        settings.setValue("home/shortcuts", links);
+        refresh();
+    });
+    connect(edit, &QPushButton::clicked, &dialog, [&] {
+        const int row = list->currentRow();
+        if (row < 0 || row >= links.size()) return;
+        QVariantMap link = links[row].toMap();
+        bool ok = false;
+        const QString title = QInputDialog::getText(&dialog, "Shortcut title", "Name:",
+            QLineEdit::Normal, link.value("title").toString(), &ok).trimmed();
+        if (!ok || title.isEmpty()) return;
+        const QString input = QInputDialog::getText(&dialog, "Shortcut address", "Website URL:",
+            QLineEdit::Normal, link.value("url").toString(), &ok).trimmed();
+        if (!ok) return;
+        const QUrl url = QUrl::fromUserInput(input);
+        if (!url.isValid() || (url.scheme() != "https" && url.scheme() != "http") || url.host().isEmpty()) {
+            QMessageBox::warning(&dialog, "Invalid address", "Enter a valid HTTP or HTTPS website address.");
+            return;
+        }
+        link["title"] = title;
+        link["url"] = url.toString();
+        links[row] = link;
+        settings.setValue("home/shortcuts", links);
+        refresh(); list->setCurrentRow(row);
+    });
+    connect(remove, &QPushButton::clicked, &dialog, [&] {
+        const int row = list->currentRow();
+        if (row < 0 || row >= links.size()) return;
+        links.removeAt(row);
+        settings.setValue("home/shortcuts", links);
+        refresh();
+    });
+    dialog.exec();
 }
 
 void MainWindow::showPrivacySettings()
