@@ -19,6 +19,8 @@
 #include <QWebEngineView>
 #include <QWidget>
 #include <QUrlQuery>
+#include <QTimer>
+#include <QEasingCurve>
 
 namespace {
 QString newTabHtml(bool dark)
@@ -45,6 +47,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     buildInterface();
     setTheme(m_darkTheme);
     addTab();
+    m_memoryPolicyTimer = new QTimer(this);
+    m_memoryPolicyTimer->setInterval(15000);
+    connect(m_memoryPolicyTimer, &QTimer::timeout, this, &MainWindow::applyMemoryPolicy);
+    m_memoryPolicyTimer->start();
 }
 
 void MainWindow::buildInterface()
@@ -154,7 +160,7 @@ void MainWindow::buildInterface()
         if (page) page->deleteLater();
         if (m_tabs->count() == 0) addTab();
     });
-    connect(m_tabs, &QTabWidget::currentChanged, this, [this] { updateAddressBar(); });
+    connect(m_tabs, &QTabWidget::currentChanged, this, [this] { updateAddressBar(); applyMemoryPolicy(); });
     contentLayout->addWidget(m_tabs, 1);
 
     root->addWidget(m_sidebar);
@@ -213,6 +219,26 @@ QWebEngineView *MainWindow::currentView() const
     return views.isEmpty() ? nullptr : views.first();
 }
 
+void MainWindow::applyMemoryPolicy()
+{
+    if (!m_tabs) return;
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        QWidget *tab = m_tabs->widget(i);
+        if (!tab) continue;
+        const auto views = tab->findChildren<QWebEngineView *>();
+        for (QWebEngineView *view : views) {
+            if (!view || !view->page()) continue;
+            const bool visibleTab = (i == m_tabs->currentIndex());
+            const bool visiblePane = view->isVisible();
+            const auto target = (visibleTab && visiblePane)
+                ? QWebEnginePage::LifecycleState::Active
+                : QWebEnginePage::LifecycleState::Frozen;
+            if (view->page()->lifecycleState() != target)
+                view->page()->setLifecycleState(target);
+        }
+    }
+}
+
 void MainWindow::toggleSplitView()
 {
     QWidget *page = m_tabs->currentWidget();
@@ -227,6 +253,7 @@ void MainWindow::toggleSplitView()
         secondary->deleteLater();
         if (auto *separator = page->findChild<QFrame *>("splitDivider"))
             separator->deleteLater();
+        applyMemoryPolicy();
         statusBar()->showMessage("Split View closed", 1800);
         return;
     }
@@ -248,10 +275,12 @@ void MainWindow::toggleSplitView()
     });
     layout->addWidget(divider);
     layout->addWidget(secondary, 1);
+    applyMemoryPolicy();
     auto *effect = new QGraphicsOpacityEffect(secondary);
     secondary->setGraphicsEffect(effect);
     auto *fade = new QPropertyAnimation(effect, "opacity", secondary);
-    fade->setDuration(220);
+    fade->setDuration(300);
+    fade->setEasingCurve(QEasingCurve::OutCubic);
     fade->setStartValue(0.0);
     fade->setEndValue(1.0);
     fade->start(QAbstractAnimation::DeleteWhenStopped);
@@ -288,12 +317,14 @@ void MainWindow::addTab(const QUrl &url)
     auto *effect = new QGraphicsOpacityEffect(view);
     view->setGraphicsEffect(effect);
     auto *fade = new QPropertyAnimation(effect, "opacity", view);
-    fade->setDuration(160);
+    fade->setDuration(260);
+    fade->setEasingCurve(QEasingCurve::OutCubic);
     fade->setStartValue(0.72);
     fade->setEndValue(1.0);
     fade->start(QAbstractAnimation::DeleteWhenStopped);
     m_address->setFocus();
     m_address->selectAll();
+    applyMemoryPolicy();
 }
 
 QUrl MainWindow::resolveInput(const QString &input) const
@@ -356,11 +387,13 @@ void MainWindow::toggleSidebar()
     const int end = start > 80 ? 0 : 224;
     if (end > 0) m_sidebar->setVisible(true);
     auto *animation = new QPropertyAnimation(m_sidebar, "minimumWidth", this);
-    animation->setDuration(180);
+    animation->setDuration(260);
+    animation->setEasingCurve(QEasingCurve::InOutCubic);
     animation->setStartValue(start);
     animation->setEndValue(end);
     auto *maximum = new QPropertyAnimation(m_sidebar, "maximumWidth", this);
-    maximum->setDuration(180);
+    maximum->setDuration(260);
+    maximum->setEasingCurve(QEasingCurve::InOutCubic);
     maximum->setStartValue(start);
     maximum->setEndValue(end);
     connect(animation, &QPropertyAnimation::finished, this, [this, end] {
