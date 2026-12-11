@@ -7,7 +7,7 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets WebEngineWidgets)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets WebEngineWidgets Sql)
 
 qt_add_executable(arcane
     src/main.cpp
@@ -18,6 +18,7 @@ qt_add_executable(arcane
 target_link_libraries(arcane PRIVATE
     Qt6::Widgets
     Qt6::WebEngineWidgets
+    Qt6::Sql
 )
 
 if(WIN32)
