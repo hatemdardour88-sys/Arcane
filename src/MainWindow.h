@@ -55,7 +55,8 @@ private:
     void showFirstRunTutorial();
     void switchWorkspace(const QString &name);
     void createWorkspace();
-    void handleDownload(QWebEngineDownloadRequest *download);
+    void handleDownload(QWebEngineDownloadRequest *download, bool privateMode = false);
+    void cleanupPrivateSession();
     void recordHistory(const QUrl &url, const QString &title, bool privateMode);
     QUrl resolveInput(const QString &input) const;
 };
