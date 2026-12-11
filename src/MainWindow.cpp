@@ -1776,7 +1776,7 @@ void MainWindow::importBrowserData()
             if (prefsFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
                 const QString prefs = QString::fromUtf8(prefsFile.readAll());
                 const QRegularExpression namePattern(
-                    R"(user_pref\("browser\.search\.(?:selectedEngine|defaultenginename)",\s*"([^"]+)"\))");
+                    R"REGEX(user_pref\("browser\.search\.(?:selectedEngine|defaultenginename)",\s*"([^"]+)"\))REGEX");
                 const auto nameMatch = namePattern.match(prefs);
                 if (nameMatch.hasMatch()) searchName = nameMatch.captured(1);
             } else {
@@ -2069,7 +2069,7 @@ void MainWindow::showPrivacySettings()
     auto *status = new QLabel(&dialog);
     const QDateTime updated = settings.value("privacy/filterListsUpdated").toDateTime();
     status->setText(updated.isValid()
-        ? "Last filter update: " + updated.toLocalTime().toString(Qt::LocalDateTime)
+        ? "Last filter update: " + updated.toLocalTime().toString(Qt::ISODate)
         : "Filter lists have not completed their first update yet.");
     auto *update = new QPushButton("Update filter lists now", &dialog);
     auto *clearData = new QPushButton("Clear regular-profile cookies and cache", &dialog);
