@@ -39,6 +39,7 @@ private:
     QLineEdit *m_address = nullptr;
     QComboBox *m_workspaceSelector = nullptr;
     QString m_currentWorkspace = "Personal";
+    QString m_searchEngine = "Google";
     QToolButton *m_themeButton = nullptr;
     bool m_darkTheme = true;
     QString m_themeMode = "Dark";
@@ -77,6 +78,7 @@ private:
     void manageWorkspaces();
     void manageSitePermissions();
     void showPrivacySettings();
+    void manageBrowserSettings();
     void customizeHomePage();
     void loadFilterLists();
     void showFirstRunTutorial();
