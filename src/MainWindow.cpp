@@ -896,6 +896,263 @@ void MainWindow::importBookmarksHtml()
         QString("Imported %1 bookmarks. Existing bookmarks were kept.").arg(imported));
 }
 
+
+void MainWindow::importBrowserData()
+{
+    const QString localRoot = qEnvironmentVariable("LOCALAPPDATA",
+        QDir::homePath() + "/AppData/Local");
+    const QString roamingRoot = qEnvironmentVariable("APPDATA",
+        QDir::homePath() + "/AppData/Roaming");
+    auto detectedProfile = [localRoot, roamingRoot](const QString &browser) -> QString {
+        if (browser == "Firefox") {
+            QDir profiles(roamingRoot + "/Mozilla/Firefox/Profiles");
+            const QStringList dirs = profiles.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+            for (const QString &dir : dirs)
+                if (QFileInfo::exists(profiles.filePath(dir + "/places.sqlite")))
+                    return profiles.filePath(dir);
+            return {};
+        }
+        QString root;
+        if (browser == "Chrome") root = localRoot + "/Google/Chrome/User Data";
+        else if (browser == "Edge") root = localRoot + "/Microsoft/Edge/User Data";
+        else if (browser == "Brave") root = localRoot + "/BraveSoftware/Brave-Browser/User Data";
+        else if (browser == "Opera") root = localRoot + "/Opera Software/Opera Stable";
+        if (root.isEmpty()) return {};
+        if (QFileInfo::exists(root + "/Bookmarks") || QFileInfo::exists(root + "/History"))
+            return root;
+        const QStringList profiles = QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+        for (const QString &profile : profiles)
+            if (QFileInfo::exists(root + "/" + profile + "/Bookmarks") ||
+                QFileInfo::exists(root + "/" + profile + "/History"))
+                return root + "/" + profile;
+        return {};
+    };
+
+    QDialog dialog(this);
+    dialog.setWindowTitle("Import browser data");
+    dialog.resize(570, 300);
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *form = new QFormLayout;
+    auto *browser = new QComboBox(&dialog);
+    browser->addItems({"Chrome", "Microsoft Edge", "Brave", "Opera", "Firefox", "HTML bookmarks file"});
+    auto *profilePath = new QLineEdit(&dialog);
+    auto *browse = new QPushButton("Browse…", &dialog);
+    auto *pathRow = new QWidget(&dialog);
+    auto *pathLayout = new QHBoxLayout(pathRow);
+    pathLayout->setContentsMargins(0, 0, 0, 0);
+    pathLayout->addWidget(profilePath, 1);
+    pathLayout->addWidget(browse);
+    auto *bookmarksCheck = new QCheckBox("Bookmarks", &dialog);
+    auto *historyCheck = new QCheckBox("Browsing history", &dialog);
+    bookmarksCheck->setChecked(true);
+    historyCheck->setChecked(true);
+    auto *categories = new QWidget(&dialog);
+    auto *categoryLayout = new QHBoxLayout(categories);
+    categoryLayout->setContentsMargins(0, 0, 0, 0);
+    categoryLayout->addWidget(bookmarksCheck);
+    categoryLayout->addWidget(historyCheck);
+    auto *notice = new QLabel(
+        "ARCANE copies selected data into its own profile. Passwords, payment methods, and extensions are not imported.",
+        &dialog);
+    notice->setWordWrap(true);
+    form->addRow("Source browser", browser);
+    form->addRow("Profile folder", pathRow);
+    form->addRow("Import categories", categories);
+    layout->addLayout(form);
+    layout->addWidget(notice);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    buttons->button(QDialogButtonBox::Ok)->setText("Import");
+    layout->addWidget(buttons);
+
+    auto updateDetectedPath = [&] {
+        const QString selected = browser->currentText();
+        if (selected == "HTML bookmarks file") {
+            profilePath->setText(QString());
+            profilePath->setPlaceholderText("Choose an exported bookmarks HTML file");
+            return;
+        }
+        profilePath->setPlaceholderText("Detected profile folder");
+        profilePath->setText(detectedProfile(selected == "Microsoft Edge" ? "Edge" : selected));
+    };
+    connect(browser, &QComboBox::currentTextChanged, &dialog, updateDetectedPath);
+    connect(browse, &QPushButton::clicked, &dialog, [&] {
+        if (browser->currentText() == "HTML bookmarks file") {
+            const QString file = QFileDialog::getOpenFileName(&dialog, "Choose bookmarks export",
+                QString(), "Bookmarks HTML (*.html *.htm)");
+            if (!file.isEmpty()) profilePath->setText(file);
+        } else {
+            const QString dir = QFileDialog::getExistingDirectory(&dialog, "Choose browser profile folder",
+                profilePath->text());
+            if (!dir.isEmpty()) profilePath->setText(dir);
+        }
+    });
+    updateDetectedPath();
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) return;
+    if (!bookmarksCheck->isChecked() && !historyCheck->isChecked()) {
+        QMessageBox::information(this, "Nothing selected", "Select at least one data category.");
+        return;
+    }
+
+    const QString source = profilePath->text().trimmed();
+    if (source.isEmpty()) {
+        QMessageBox::warning(this, "Profile not found", "Choose the browser profile folder or an exported bookmarks file.");
+        return;
+    }
+    const QString sourceBrowser = browser->currentText();
+    QSettings settings;
+    QVariantList savedBookmarks = settings.value("browser/bookmarks").toList();
+    QVariantList savedHistory = settings.value("browser/history").toList();
+    int importedBookmarks = 0;
+    int importedHistory = 0;
+    QStringList errors;
+
+    auto appendBookmark = [&](const QString &title, const QString &rawUrl) {
+        const QUrl url(rawUrl.trimmed());
+        if (!url.isValid() || (url.scheme() != "http" && url.scheme() != "https")) return;
+        for (const QVariant &entry : savedBookmarks)
+            if (entry.toMap().value("url").toString() == url.toString()) return;
+        savedBookmarks.append(QVariantMap{{"title", title.trimmed().isEmpty() ? url.host() : title.trimmed()},
+            {"url", url.toString()}});
+        ++importedBookmarks;
+    };
+    auto appendHistory = [&](const QString &title, const QString &rawUrl, const QString &visited) {
+        const QUrl url(rawUrl.trimmed());
+        if (!url.isValid() || (url.scheme() != "http" && url.scheme() != "https")) return;
+        for (const QVariant &entry : savedHistory)
+            if (entry.toMap().value("url").toString() == url.toString() &&
+                entry.toMap().value("visited").toString() == visited) return;
+        savedHistory.append(QVariantMap{{"title", title.trimmed().isEmpty() ? url.host() : title.trimmed()},
+            {"url", url.toString()}, {"visited", visited}});
+        ++importedHistory;
+    };
+
+    if (bookmarksCheck->isChecked()) {
+        if (sourceBrowser == "HTML bookmarks file") {
+            QFile file(source);
+            if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                errors.append("Could not read the selected bookmarks file.");
+            } else {
+                const QString html = QString::fromUtf8(file.readAll());
+                const QRegularExpression pattern(
+                    R"(<A\s+[^>]*HREF=["']([^"']+)["'][^>]*>(.*?)</A>)",
+                    QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
+                auto matches = pattern.globalMatch(html);
+                while (matches.hasNext()) {
+                    const auto m = matches.next();
+                    QString title = m.captured(2);
+                    title.remove(QRegularExpression("<[^>]*>"));
+                    appendBookmark(title, m.captured(1));
+                }
+            }
+        } else if (sourceBrowser == "Firefox") {
+            // Firefox keeps bookmarks in places.sqlite. Work from a temporary
+            // copy so a running browser does not lock the source database.
+        } else {
+            QFile file(QDir(source).filePath("Bookmarks"));
+            if (!file.open(QIODevice::ReadOnly)) {
+                errors.append("Could not open the Chromium Bookmarks JSON file.");
+            } else {
+                QJsonParseError parseError;
+                const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);
+                if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+                    errors.append("The browser bookmarks file is not valid JSON.");
+                } else {
+                    std::function<void(const QJsonValue &)> visit;
+                    visit = [&](const QJsonValue &value) {
+                        if (value.isArray()) {
+                            for (const QJsonValue &child : value.toArray()) visit(child);
+                        } else if (value.isObject()) {
+                            const QJsonObject object = value.toObject();
+                            if (object.value("type").toString() == "url")
+                                appendBookmark(object.value("name").toString(), object.value("url").toString());
+                            visit(object.value("children"));
+                        }
+                    };
+                    visit(document.object().value("roots"));
+                }
+            }
+        }
+    }
+
+    if (sourceBrowser == "Firefox" && (bookmarksCheck->isChecked() || historyCheck->isChecked())) {
+        const QString dbPath = sourceBrowser == "Firefox" ? QDir(source).filePath("places.sqlite") : QString();
+        QTemporaryDir temp;
+        const QString copyPath = temp.filePath("places-import.sqlite");
+        if (!QFileInfo::exists(dbPath) || !QFile::copy(dbPath, copyPath)) {
+            errors.append("Could not create a temporary copy of Firefox places.sqlite.");
+        } else {
+            const QString connection = "arcane-import-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
+            {
+                QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", connection);
+                db.setDatabaseName(copyPath);
+                if (!db.open()) {
+                    errors.append("Could not open Firefox's SQLite profile database: " + db.lastError().text());
+                } else {
+                    if (bookmarksCheck->isChecked()) {
+                        QSqlQuery query(db);
+                        if (query.exec("SELECT p.title, p.url FROM moz_bookmarks b JOIN moz_places p ON b.fk=p.id WHERE b.type=1")) {
+                            while (query.next()) appendBookmark(query.value(0).toString(), query.value(1).toString());
+                        } else errors.append("Firefox bookmark data could not be read.");
+                    }
+                    if (historyCheck->isChecked()) {
+                        QSqlQuery query(db);
+                        if (query.exec("SELECT p.title, p.url, MAX(v.visit_date) FROM moz_places p JOIN moz_historyvisits v ON v.place_id=p.id GROUP BY p.id ORDER BY MAX(v.visit_date) DESC LIMIT 2000")) {
+                            while (query.next()) {
+                                const qint64 micros = query.value(2).toLongLong();
+                                const QString visited = QDateTime::fromMSecsSinceEpoch(micros / 1000).toString(Qt::ISODate);
+                                appendHistory(query.value(0).toString(), query.value(1).toString(), visited);
+                            }
+                        } else errors.append("Firefox history data could not be read.");
+                    }
+                }
+                db.close();
+            }
+            QSqlDatabase::removeDatabase(connection);
+        }
+    } else if (sourceBrowser != "HTML bookmarks file" && sourceBrowser != "Firefox" &&
+               historyCheck->isChecked()) {
+        const QString historyPath = QDir(source).filePath("History");
+        QTemporaryDir temp;
+        const QString copyPath = temp.filePath("history-import.sqlite");
+        if (!QFileInfo::exists(historyPath) || !QFile::copy(historyPath, copyPath)) {
+            errors.append("Could not copy the Chromium History database. Close the source browser and retry.");
+        } else {
+            const QString connection = "arcane-import-" + QUuid::createUuid().toString(QUuid::WithoutBraces);
+            {
+                QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", connection);
+                db.setDatabaseName(copyPath);
+                if (!db.open()) {
+                    errors.append("Could not open the Chromium history database: " + db.lastError().text());
+                } else {
+                    QSqlQuery query(db);
+                    if (query.exec("SELECT title, url, last_visit_time FROM urls ORDER BY last_visit_time DESC LIMIT 2000")) {
+                        while (query.next()) {
+                            const qint64 chromeTime = query.value(2).toLongLong();
+                            const qint64 unixMs = chromeTime / 1000 - 11644473600000LL;
+                            const QString visited = QDateTime::fromMSecsSinceEpoch(unixMs).toString(Qt::ISODate);
+                            appendHistory(query.value(0).toString(), query.value(1).toString(), visited);
+                        }
+                    } else errors.append("Chromium history records could not be read.");
+                }
+                db.close();
+            }
+            QSqlDatabase::removeDatabase(connection);
+        }
+    }
+
+    if (importedBookmarks > 0) settings.setValue("browser/bookmarks", savedBookmarks);
+    if (importedHistory > 0) {
+        while (savedHistory.size() > 2000) savedHistory.removeFirst();
+        settings.setValue("browser/history", savedHistory);
+    }
+    QString summary = QString("Imported %1 bookmarks and %2 history entries.")
+        .arg(importedBookmarks).arg(importedHistory);
+    if (!errors.isEmpty()) summary += "\n\nSome data could not be imported:\n• " + errors.join("\n• ");
+    QMessageBox::information(this, "Browser import report", summary);
+}
+
 void MainWindow::showFirstRunTutorial()
 {
     QSettings settings;
