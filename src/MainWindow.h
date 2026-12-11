@@ -14,6 +14,8 @@ class QWidget;
 class QWebEngineView;
 class QWebEngineProfile;
 class QWebEngineDownloadRequest;
+class QNetworkAccessManager;
+class BasicRequestBlocker;
 
 class MainWindow final : public QMainWindow
 {
@@ -35,6 +37,10 @@ private:
     QVector<QPair<QUrl, QString>> m_closedTabs;
     QTimer *m_memoryPolicyTimer = nullptr;
     QWebEngineProfile *m_privateProfile = nullptr;
+    BasicRequestBlocker *m_requestBlocker = nullptr;
+    QNetworkAccessManager *m_networkManager = nullptr;
+    int m_pendingFilterReplies = 0;
+    QString m_filterCache;
 
     void buildInterface();
     void addTab(const QUrl &url = QUrl("arcane://newtab"), bool privateMode = false);
@@ -57,6 +63,8 @@ private:
     void importBrowserData();
     void manageWorkspaces();
     void manageSitePermissions();
+    void showPrivacySettings();
+    void loadFilterLists();
     void showFirstRunTutorial();
     void switchWorkspace(const QString &name);
     void createWorkspace();
