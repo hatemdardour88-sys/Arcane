@@ -186,7 +186,7 @@ p{color:%3;margin:0 0 30px}.hint{font-size:12px;margin-top:24px}
 .links{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}.shortcut{display:inline-block;padding:12px 16px;border:1px solid %4;border-radius:12px;color:%2;text-decoration:none;background:%5}.shortcut:hover{filter:brightness(1.1)}
 </style></head><body><main><div class="mark">A R C A N E</div><h1>A quieter way to browse.</h1><p>Your space on the web starts here.</p><div class="links">%6</div><div class="hint">Search with %7 from the address bar · Ctrl + L</div></main></body></html>
 )").arg(background, foreground, muted, dark ? "#303540" : "#dfe2e8",
-       dark ? "#20232b" : "#ffffff", shortcuts, searchEngine.toHtmlEscaped());
+       dark ? "#20232b" : "#ffffff", shortcuts).arg(searchEngine.toHtmlEscaped());
 }
 }
 
@@ -1532,13 +1532,15 @@ void MainWindow::importBrowserData()
     pathLayout->addWidget(browse);
     auto *bookmarksCheck = new QCheckBox("Bookmarks", &dialog);
     auto *historyCheck = new QCheckBox("Browsing history", &dialog);
+    auto *searchSettingsCheck = new QCheckBox("Search engine preference", &dialog);
     bookmarksCheck->setChecked(true);
     historyCheck->setChecked(true);
     auto *categories = new QWidget(&dialog);
-    auto *categoryLayout = new QHBoxLayout(categories);
+    auto *categoryLayout = new QVBoxLayout(categories);
     categoryLayout->setContentsMargins(0, 0, 0, 0);
     categoryLayout->addWidget(bookmarksCheck);
     categoryLayout->addWidget(historyCheck);
+    categoryLayout->addWidget(searchSettingsCheck);
     auto *notice = new QLabel(
         "ARCANE copies selected data into its own profile. Passwords, payment methods, and extensions are not imported.",
         &dialog);
@@ -1559,9 +1561,12 @@ void MainWindow::importBrowserData()
             profilePath->setPlaceholderText("Choose an exported bookmarks HTML file");
             historyCheck->setChecked(false);
             historyCheck->setEnabled(false);
+            searchSettingsCheck->setChecked(false);
+            searchSettingsCheck->setEnabled(false);
             return;
         }
         historyCheck->setEnabled(true);
+        searchSettingsCheck->setEnabled(true);
         profilePath->setPlaceholderText("Detected profile folder");
         profilePath->setText(detectedProfile(selected == "Microsoft Edge" ? "Edge" : selected));
     };
@@ -1581,7 +1586,8 @@ void MainWindow::importBrowserData()
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
     if (dialog.exec() != QDialog::Accepted) return;
-    if (!bookmarksCheck->isChecked() && !historyCheck->isChecked()) {
+    if (!bookmarksCheck->isChecked() && !historyCheck->isChecked() &&
+        !searchSettingsCheck->isChecked()) {
         QMessageBox::information(this, "Nothing selected", "Select at least one data category.");
         return;
     }
@@ -1733,6 +1739,56 @@ void MainWindow::importBrowserData()
         }
     }
 
+    QString importedSearchEngine;
+    if (searchSettingsCheck->isChecked() && sourceBrowser != "HTML bookmarks file") {
+        QString searchName;
+        QString searchUrl;
+        if (sourceBrowser == "Firefox") {
+            QFile prefsFile(QDir(source).filePath("prefs.js"));
+            if (prefsFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                const QString prefs = QString::fromUtf8(prefsFile.readAll());
+                const QRegularExpression namePattern(
+                    R"(user_pref\("browser\.search\.(?:selectedEngine|defaultenginename)",\s*"([^"]+)"\))");
+                const auto nameMatch = namePattern.match(prefs);
+                if (nameMatch.hasMatch()) searchName = nameMatch.captured(1);
+            } else {
+                errors.append("Firefox search preferences were not available.");
+            }
+        } else {
+            QFile prefsFile(QDir(source).filePath("Preferences"));
+            if (prefsFile.open(QIODevice::ReadOnly)) {
+                QJsonParseError parseError;
+                const QJsonDocument prefsDoc = QJsonDocument::fromJson(prefsFile.readAll(), &parseError);
+                if (parseError.error == QJsonParseError::NoError && prefsDoc.isObject()) {
+                    const QJsonObject provider = prefsDoc.object()
+                        .value("default_search_provider_data").toObject()
+                        .value("template_url_data").toObject();
+                    searchName = provider.value("short_name").toString();
+                    if (searchName.isEmpty()) searchName = provider.value("name").toString();
+                    searchUrl = provider.value("url").toString();
+                } else {
+                    errors.append("The source browser's Preferences file was not valid JSON.");
+                }
+            } else {
+                errors.append("The source browser's Preferences file could not be read.");
+            }
+        }
+        const QString hint = (searchName + " " + searchUrl).toLower();
+        if (hint.contains("google")) importedSearchEngine = "Google";
+        else if (hint.contains("bing")) importedSearchEngine = "Bing";
+        else if (hint.contains("duckduckgo")) importedSearchEngine = "DuckDuckGo";
+        else if (hint.contains("brave")) importedSearchEngine = "Brave Search";
+        if (!importedSearchEngine.isEmpty()) {
+            settings.setValue("browser/searchEngine", importedSearchEngine);
+            m_searchEngine = importedSearchEngine;
+            for (QWebEngineView *view : findChildren<QWebEngineView *>())
+                if (view && view->url().scheme() == "arcane")
+                    view->setHtml(newTabHtml(m_darkTheme, m_searchEngine), QUrl("arcane://newtab"));
+        } else {
+            errors.append("The source search provider is not one of ARCANE's supported choices.");
+        }
+    }
+
     if (importedBookmarks > 0) settings.setValue("browser/bookmarks", savedBookmarks);
     if (importedHistory > 0) {
         while (savedHistory.size() > 2000) savedHistory.removeFirst();
@@ -1740,6 +1796,8 @@ void MainWindow::importBrowserData()
     }
     QString summary = QString("Imported %1 bookmarks and %2 history entries.")
         .arg(importedBookmarks).arg(importedHistory);
+    if (!importedSearchEngine.isEmpty())
+        summary += "\nImported default search engine: " + importedSearchEngine + ".";
     if (!errors.isEmpty()) summary += "\n\nSome data could not be imported:\n• " + errors.join("\n• ");
     QMessageBox::information(this, "Browser import report", summary);
 }
@@ -1925,7 +1983,7 @@ void MainWindow::customizeHomePage()
     dialog.exec();
     for (QWebEngineView *view : findChildren<QWebEngineView *>())
         if (view && view->url().scheme() == "arcane")
-            view->setHtml(newTabHtml(m_darkTheme), QUrl("arcane://newtab"));
+            view->setHtml(newTabHtml(m_darkTheme, m_searchEngine), QUrl("arcane://newtab"));
 }
 
 
