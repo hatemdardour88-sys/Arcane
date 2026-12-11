@@ -1254,7 +1254,7 @@ void MainWindow::importBrowserData()
         if (browser == "Chrome") root = localRoot + "/Google/Chrome/User Data";
         else if (browser == "Edge") root = localRoot + "/Microsoft/Edge/User Data";
         else if (browser == "Brave") root = localRoot + "/BraveSoftware/Brave-Browser/User Data";
-        else if (browser == "Opera") root = localRoot + "/Opera Software/Opera Stable";
+        else if (browser == "Opera") root = roamingRoot + "/Opera Software/Opera Stable";
         if (root.isEmpty()) return {};
         if (QFileInfo::exists(root + "/Bookmarks") || QFileInfo::exists(root + "/History"))
             return root;
@@ -1307,8 +1307,11 @@ void MainWindow::importBrowserData()
         if (selected == "HTML bookmarks file") {
             profilePath->setText(QString());
             profilePath->setPlaceholderText("Choose an exported bookmarks HTML file");
+            historyCheck->setChecked(false);
+            historyCheck->setEnabled(false);
             return;
         }
+        historyCheck->setEnabled(true);
         profilePath->setPlaceholderText("Detected profile folder");
         profilePath->setText(detectedProfile(selected == "Microsoft Edge" ? "Edge" : selected));
     };
@@ -1564,7 +1567,7 @@ void MainWindow::loadFilterLists()
     m_filterUpdateBuffer.clear();
     m_filterUpdateHadError = false;
     for (const QString &url : urls) {
-        QNetworkRequest request(QUrl(url));
+        QNetworkRequest request{QUrl(url)};
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
             QNetworkRequest::NoLessSafeRedirectPolicy);
         request.setTransferTimeout(20000);
@@ -1668,6 +1671,9 @@ void MainWindow::customizeHomePage()
         refresh();
     });
     dialog.exec();
+    for (QWebEngineView *view : findChildren<QWebEngineView *>())
+        if (view && view->url().scheme() == "arcane")
+            view->setHtml(newTabHtml(m_darkTheme), QUrl("arcane://newtab"));
 }
 
 void MainWindow::showPrivacySettings()
