@@ -16,6 +16,7 @@
 #include <QVBoxLayout>
 #include <QWebEnginePage>
 #include <QWebEngineProfile>
+#include <QWebEngineSettings>
 #include <QWebEngineView>
 #include <QWidget>
 #include <QUrlQuery>
@@ -23,6 +24,20 @@
 #include <QEasingCurve>
 
 namespace {
+void applySecureWebSettings(QWebEngineView *view)
+{
+    if (!view || !view->settings()) return;
+    auto *settings = view->settings();
+    settings->setAttribute(QWebEngineSettings::PluginsEnabled, false);
+    settings->setAttribute(QWebEngineSettings::JavascriptCanOpenWindows, false);
+    settings->setAttribute(QWebEngineSettings::JavascriptCanAccessClipboard, false);
+    settings->setAttribute(QWebEngineSettings::LocalContentCanAccessFileUrls, false);
+    settings->setAttribute(QWebEngineSettings::LocalContentCanAccessRemoteUrls, false);
+    settings->setAttribute(QWebEngineSettings::AllowRunningInsecureContent, false);
+    settings->setAttribute(QWebEngineSettings::ScreenCaptureEnabled, false);
+    settings->setAttribute(QWebEngineSettings::FullScreenSupportEnabled, false);
+}
+
 QString newTabHtml(bool dark)
 {
     const QString background = dark ? "#111318" : "#f5f6f8";
@@ -265,6 +280,7 @@ void MainWindow::toggleSplitView()
     divider->setFrameShape(QFrame::VLine);
     divider->setFixedWidth(1);
     auto *secondary = new QWebEngineView(page);
+    applySecureWebSettings(secondary);
     secondary->setObjectName("splitSecondary");
     secondary->setUrl(primary->url().isEmpty() ? QUrl("https://www.google.com") : primary->url());
     connect(secondary, &QWebEngineView::urlChanged, this, [this, secondary](const QUrl &) {
@@ -294,6 +310,7 @@ void MainWindow::addTab(const QUrl &url)
     pageLayout->setContentsMargins(0, 0, 0, 0);
     pageLayout->setSpacing(0);
     auto *view = new QWebEngineView(page);
+    applySecureWebSettings(view);
     pageLayout->addWidget(view, 1);
     connect(view, &QWebEngineView::titleChanged, this, [this, view](const QString &title) {
         const int index = m_tabs->indexOf(view->parentWidget());
