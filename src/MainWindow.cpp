@@ -30,6 +30,7 @@
 #include <QFileDialog>
 #include <QFile>
 #include <QFileInfo>
+#include <QDir>
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QDesktopServices>
@@ -795,9 +796,11 @@ void MainWindow::showFirstRunTutorial()
         QMessageBox box(this);
         box.setWindowTitle("ARCANE · First-run tour");
         box.setText(pages[i]);
-        box.setStandardButtons(i == pages.size() - 1 ? QMessageBox::Finish : QMessageBox::Next | QMessageBox::Cancel);
-        const int result = box.exec();
-        if (result == QMessageBox::Cancel) return;
+        auto *advance = box.addButton(i == pages.size() - 1 ? "Finish" : "Next", QMessageBox::AcceptRole);
+        auto *cancel = i == pages.size() - 1 ? nullptr : box.addButton("Cancel", QMessageBox::RejectRole);
+        box.exec();
+        if (cancel && box.clickedButton() == cancel) return;
+        Q_UNUSED(advance);
     }
     settings.setValue("onboarding/completed", true);
 }
