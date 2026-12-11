@@ -145,12 +145,13 @@ void MainWindow::buildInterface()
     m_tabs->setTabsClosable(true);
     m_tabs->tabBar()->setExpanding(false);
     connect(m_tabs, &QTabWidget::tabCloseRequested, this, [this](int index) {
-        auto *view = qobject_cast<QWebEngineView *>(m_tabs->widget(index));
-        if (!view) return;
-        m_closedTabs.prepend(qMakePair(view->url(), m_tabs->tabText(index)));
+        QWidget *page = m_tabs->widget(index);
+        const auto views = page ? page->findChildren<QWebEngineView *>() : QList<QWebEngineView *>();
+        if (views.isEmpty()) return;
+        m_closedTabs.prepend(qMakePair(views.first()->url(), m_tabs->tabText(index)));
         if (m_closedTabs.size() > 10) m_closedTabs.removeLast();
         m_tabs->removeTab(index);
-        view->deleteLater();
+        if (page) page->deleteLater();
         if (m_tabs->count() == 0) addTab();
     });
     connect(m_tabs, &QTabWidget::currentChanged, this, [this] { updateAddressBar(); });
@@ -183,14 +184,13 @@ void MainWindow::closeCurrentTab()
 {
     const int index = m_tabs->currentIndex();
     if (index < 0) return;
-    auto *view = qobject_cast<QWebEngineView *>(m_tabs->widget(index));
-    if (!view) return;
-    m_closedTabs.prepend(qMakePair(view->url(), m_tabs->tabText(index)));
+    QWidget *page = m_tabs->widget(index);
+    const auto views = page ? page->findChildren<QWebEngineView *>() : QList<QWebEngineView *>();
+    if (views.isEmpty()) return;
+    m_closedTabs.prepend(qMakePair(views.first()->url(), m_tabs->tabText(index)));
     if (m_closedTabs.size() > 10) m_closedTabs.removeLast();
     m_tabs->removeTab(index);
-    m_tabs->widget(index); // The tab page owns its web views.
-    if (auto *page = m_tabs->widget(index)) page->deleteLater();
-    else view->deleteLater();
+    if (page) page->deleteLater();
     if (m_tabs->count() == 0) addTab();
 }
 
@@ -261,7 +261,7 @@ void MainWindow::addTab(const QUrl &url)
     auto *view = new QWebEngineView(page);
     pageLayout->addWidget(view, 1);
     connect(view, &QWebEngineView::titleChanged, this, [this, view](const QString &title) {
-        const int index = m_tabs->indexOf(view);
+        const int index = m_tabs->indexOf(view->parentWidget());
         if (index >= 0) m_tabs->setTabText(index, title.isEmpty() ? "New tab" : title.left(22));
     });
     connect(view, &QWebEngineView::urlChanged, this, [this, view](const QUrl &) {
