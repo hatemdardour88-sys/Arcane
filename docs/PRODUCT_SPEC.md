@@ -4,7 +4,7 @@
 **Product type:** Desktop web browser  
 **Initial platform:** Windows 10/11, 64-bit  
 **Initial search provider:** Google  
-**Status:** Product definition; implementation not yet started
+**Status:** Early Windows shell implemented; browser features and release validation remain in progress
 
 ## 1. Product vision
 
@@ -15,7 +15,7 @@ ARCANE may take broad interaction inspiration from Arc-style browsers, but must 
 ## 2. Core experience
 
 ### 2.1 Browser shell
-- Chromium-based website rendering through CEF.
+- Chromium-based website rendering through Qt WebEngine.
 - Multiple tabs with create, close, duplicate, and restore behavior.
 - Back, forward, reload/stop, address/search input, and secure-connection indicators.
 - Keyboard shortcuts for common browser actions.
@@ -28,6 +28,9 @@ ARCANE may take broad interaction inspiration from Arc-style browsers, but must 
 - Workspaces/spaces that organize tabs and related saved items.
 - Clear active-tab state, tab grouping, and predictable drag-and-drop behavior.
 - Smooth but restrained transitions; reduced-motion preference respected.
+- Split View: show two independently navigable webpages side by side inside one tab, with a clear divider, equal initial sizing, focus-aware navigation controls, and an animated open/close transition.
+- Split View can be toggled from the browser chrome and a keyboard shortcut; closing the split restores the remaining primary page without losing its navigation state.
+- Match the interaction quality and visual rhythm of Arc-style browsing—subtle easing, compact controls, clear hierarchy, quiet surfaces, and consistent hover/focus states—while keeping ARCANE's own assets and identity.
 
 ### 2.3 Search
 - Google is the default search engine on first launch.
@@ -117,7 +120,7 @@ Offer an explicit import flow for supported installed browsers, initially target
 - **Import subsystem:** source detection, parsers, validation, preview, and explicit commit.
 - **UI layer:** Qt widgets/QML as selected during implementation, with reusable components and theme tokens.
 
-Keep browser-engine callbacks isolated from UI-thread work. Use asynchronous messaging where required by CEF and Qt.
+Keep browser-engine callbacks isolated from UI-thread work. Use asynchronous messaging for Qt WebEngine browser events and UI-thread work.
 
 ## 7. Security and privacy requirements
 
@@ -134,11 +137,11 @@ Keep browser-engine callbacks isolated from UI-thread work. Use asynchronous mes
 
 ### Phase 0 — Foundation
 - Repository structure, build documentation, dependency strategy, coding conventions, and CI.
-- Confirm Qt/CEF compatibility and pin supported versions.
+- Confirm Qt/Qt WebEngine compatibility and pin supported versions.
 - Build a minimal Windows desktop shell.
 
 ### Phase 1 — Browser MVP
-- CEF initialization and page rendering.
+- Qt WebEngine initialization and page rendering.
 - Address/search bar, navigation controls, tabs, and basic window lifecycle.
 - Basic settings and persistent regular profile.
 
