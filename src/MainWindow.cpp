@@ -1308,6 +1308,7 @@ void MainWindow::handleDownload(QWebEngineDownloadRequest *download, bool privat
     const QFileInfo fileInfo(target);
     download->setDownloadDirectory(fileInfo.absolutePath());
     download->setDownloadFileName(fileInfo.fileName());
+    m_activeDownloads.append(QPointer<QWebEngineDownloadRequest>(download));
     connect(download, &QWebEngineDownloadRequest::stateChanged, this,
         [this, download, target, privateMode](QWebEngineDownloadRequest::DownloadState state) {
             if (state == QWebEngineDownloadRequest::DownloadCompleted) {
@@ -1322,27 +1323,11 @@ void MainWindow::handleDownload(QWebEngineDownloadRequest *download, bool privat
             } else if (state == QWebEngineDownloadRequest::DownloadInterrupted) {
                 statusBar()->showMessage("Download interrupted", 5000);
             }
-        });
-    m_activeDownloads.append(QPointer<QWebEngineDownloadRequest>(download));
-    connect(download, &QWebEngineDownloadRequest::stateChanged, this,
-        [this, download, target, privateMode](QWebEngineDownloadRequest::DownloadState state) {
             if (state == QWebEngineDownloadRequest::DownloadCompleted ||
                 state == QWebEngineDownloadRequest::DownloadInterrupted) {
                 for (int i = m_activeDownloads.size() - 1; i >= 0; --i)
                     if (m_activeDownloads[i].isNull() || m_activeDownloads[i] == download)
                         m_activeDownloads.removeAt(i);
-            }
-            if (state == QWebEngineDownloadRequest::DownloadCompleted) {
-                if (!privateMode) {
-                    QSettings settings;
-                    QVariantList items = settings.value("browser/downloads").toList();
-                    items.prepend(QVariantMap{{"path", target}, {"date", QDateTime::currentDateTime().toString(Qt::ISODate)}});
-                    while (items.size() > 300) items.removeLast();
-                    settings.setValue("browser/downloads", items);
-                }
-                statusBar()->showMessage("Download completed: " + QFileInfo(target).fileName(), 5000);
-            } else if (state == QWebEngineDownloadRequest::DownloadInterrupted) {
-                statusBar()->showMessage("Download interrupted", 5000);
             }
         });
     download->accept();
