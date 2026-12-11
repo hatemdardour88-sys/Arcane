@@ -352,7 +352,7 @@ void MainWindow::buildInterface()
     auto *reload = makeTool("↻", "chromeButton");
     m_address = new QLineEdit(toolbar);
     m_address->setObjectName("addressBar");
-    m_address->setPlaceholderText("Search Google or enter an address");
+    m_address->setPlaceholderText(QString("Search %1 or enter an address").arg(m_searchEngine));
     m_address->setClearButtonEnabled(true);
     bar->addWidget(m_address, 1);
     auto *split = makeTool("◫", "chromeButton");
@@ -2012,6 +2012,7 @@ void MainWindow::manageBrowserSettings()
     connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
         m_searchEngine = engine->currentText();
         settings.setValue("browser/searchEngine", m_searchEngine);
+        m_address->setPlaceholderText(QString("Search %1 or enter an address").arg(m_searchEngine));
         setThemeMode(appearance->currentText());
         for (QWebEngineView *view : findChildren<QWebEngineView *>())
             if (view && view->url().scheme() == "arcane")
