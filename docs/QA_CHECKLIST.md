@@ -53,12 +53,14 @@ This checklist records what must be exercised on a real Windows machine before a
 - [ ] Import bookmark HTML.
 - [ ] Import a supported default search preference where source-profile data contains a known provider.
 - [ ] Confirm duplicate bookmarks/history are skipped and a result report is shown.
+- [ ] Import a recognized search provider and verify the address-bar setting changes; test manual selection of all available providers.
 - [ ] Confirm source profile files are not modified.
 - [ ] Confirm passwords, payment methods, cookies, extensions, and live sessions are not copied.
 
 ## Privacy, permissions, and calling
 - [ ] Verify the ad/tracker blocking toggle affects regular and private tabs.
 - [ ] Verify cached filter rules remain usable when a filter update fails.
+- [ ] Add a test domain to the blocker allowlist, confirm its subdomains are exempted in regular and private tabs, then remove the exception and confirm blocking resumes.
 - [ ] Verify the UI accurately describes the current domain-rule subset; test-list syntax and cosmetic filtering are not assumed to work.
 - [ ] Test camera, microphone, combined camera/microphone, location, and notification prompts.
 - [ ] Verify regular permission decisions persist per exact origin and can be revoked.
