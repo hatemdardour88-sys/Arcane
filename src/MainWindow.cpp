@@ -662,7 +662,10 @@ void MainWindow::showNotesManager()
         } else { title->clear(); editor->clear(); }
     });
     connect(add, &QPushButton::clicked, &dialog, [&] {
-        notes.append(QVariantMap{{"title", "Untitled note"}, {"body", ""}, {"url", currentView() ? currentView()->url().toString() : ""}});
+        const QWidget *activeTab = m_tabs ? m_tabs->currentWidget() : nullptr;
+        const bool privateTab = activeTab && activeTab->property("privateMode").toBool();
+        const QString sourceUrl = (!privateTab && currentView()) ? currentView()->url().toString() : QString();
+        notes.append(QVariantMap{{"title", "Untitled note"}, {"body", ""}, {"url", sourceUrl}});
         refresh();
         list->setCurrentRow(notes.size() - 1);
         title->setFocus(); title->selectAll();
@@ -712,7 +715,12 @@ void MainWindow::showBookmarksManager()
     refresh();
     connect(add, &QPushButton::clicked, &dialog, [&] {
         QWebEngineView *view = currentView();
-        if (!view || !view->url().isValid() || view->url().scheme() == "arcane") return;
+        const QWidget *activeTab = m_tabs ? m_tabs->currentWidget() : nullptr;
+        if ((activeTab && activeTab->property("privateMode").toBool()) ||
+            !view || !view->url().isValid() || view->url().scheme() == "arcane") {
+            statusBar()->showMessage("Private tabs are not saved to bookmarks", 2500);
+            return;
+        }
         const QString title = view->title().isEmpty() ? view->url().host() : view->title();
         for (const QVariant &item : bookmarks)
             if (item.toMap().value("url").toString() == view->url().toString()) return;
