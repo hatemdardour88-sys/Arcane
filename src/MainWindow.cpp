@@ -640,66 +640,156 @@ void MainWindow::showNotesManager()
     QVariantList notes = settings.value("browser/notes").toList();
     QDialog dialog(this);
     dialog.setWindowTitle("ARCANE Notes");
-    dialog.resize(760, 480);
+    dialog.resize(900, 560);
     auto *layout = new QHBoxLayout(&dialog);
-    auto *list = new QListWidget(&dialog);
+
+    auto *leftPanel = new QWidget(&dialog);
+    auto *leftLayout = new QVBoxLayout(leftPanel);
+    auto *search = new QLineEdit(leftPanel);
+    search->setPlaceholderText("Search notes");
+    auto *list = new QListWidget(leftPanel);
+    auto *newFolder = new QPushButton("New folder", leftPanel);
+    leftLayout->addWidget(search);
+    leftLayout->addWidget(list, 1);
+    leftLayout->addWidget(newFolder);
+
     auto *editorPanel = new QWidget(&dialog);
     auto *editorLayout = new QVBoxLayout(editorPanel);
-    auto *editor = new QTextEdit(editorPanel);
-    editor->setPlaceholderText("Write a note…");
     auto *title = new QLineEdit(editorPanel);
     title->setPlaceholderText("Note title");
+    auto *folder = new QComboBox(editorPanel);
+    folder->setEditable(true);
+    folder->setInsertPolicy(QComboBox::NoInsert);
+    folder->addItem("General");
+    for (const QVariant &item : notes) {
+        const QString f = item.toMap().value("folder", "General").toString();
+        if (folder->findText(f) < 0) folder->addItem(f);
+    }
+    auto *pinned = new QCheckBox("Pin note", editorPanel);
+    auto *editor = new QTextEdit(editorPanel);
+    editor->setPlaceholderText("Write a note… changes save automatically");
     auto *buttons = new QHBoxLayout;
-    auto *add = new QPushButton("New", editorPanel);
-    auto *save = new QPushButton("Save", editorPanel);
+    auto *add = new QPushButton("New note", editorPanel);
+    auto *save = new QPushButton("Save now", editorPanel);
     auto *remove = new QPushButton("Delete", editorPanel);
-    buttons->addWidget(add); buttons->addWidget(save); buttons->addWidget(remove);
+    buttons->addWidget(add);
+    buttons->addWidget(save);
+    buttons->addWidget(remove);
     editorLayout->addWidget(title);
+    editorLayout->addWidget(folder);
+    editorLayout->addWidget(pinned);
     editorLayout->addWidget(editor, 1);
     editorLayout->addLayout(buttons);
-    layout->addWidget(list, 1);
+    layout->addWidget(leftPanel, 1);
     layout->addWidget(editorPanel, 3);
+
     int selected = -1;
-    auto refresh = [&] {
-        list->clear();
-        for (const QVariant &item : notes)
-            list->addItem(item.toMap().value("title").toString());
-    };
-    refresh();
-    connect(list, &QListWidget::currentRowChanged, &dialog, [&](int row) {
-        selected = row;
-        if (row >= 0 && row < notes.size()) {
-            const QVariantMap note = notes[row].toMap();
-            title->setText(note.value("title").toString());
-            editor->setPlainText(note.value("body").toString());
-        } else { title->clear(); editor->clear(); }
-    });
-    connect(add, &QPushButton::clicked, &dialog, [&] {
-        const QWidget *activeTab = m_tabs ? m_tabs->currentWidget() : nullptr;
-        const bool privateTab = activeTab && activeTab->property("privateMode").toBool();
-        const QString sourceUrl = (!privateTab && currentView()) ? currentView()->url().toString() : QString();
-        notes.append(QVariantMap{{"title", "Untitled note"}, {"body", ""}, {"url", sourceUrl}});
-        refresh();
-        list->setCurrentRow(notes.size() - 1);
-        title->setFocus(); title->selectAll();
-    });
-    connect(save, &QPushButton::clicked, &dialog, [&] {
-        if (selected < 0 || selected >= notes.size()) return;
+    bool loading = false;
+    auto *autosave = new QTimer(&dialog);
+    autosave->setSingleShot(true);
+    autosave->setInterval(650);
+
+    auto saveCurrent = [&] {
+        if (loading || selected < 0 || selected >= notes.size()) return;
         QVariantMap note = notes[selected].toMap();
         note["title"] = title->text().trimmed().isEmpty() ? "Untitled note" : title->text().trimmed();
         note["body"] = editor->toPlainText();
+        note["folder"] = folder->currentText().trimmed().isEmpty() ? "General" : folder->currentText().trimmed();
+        note["pinned"] = pinned->isChecked();
         notes[selected] = note;
         settings.setValue("browser/notes", notes);
-        refresh(); list->setCurrentRow(selected);
+        if (folder->findText(note["folder"].toString()) < 0)
+            folder->addItem(note["folder"].toString());
+        const int row = list->currentRow();
+        if (row >= 0) {
+            auto *item = list->item(row);
+            if (item) item->setText((note.value("pinned").toBool() ? "★  " : "") + note.value("title").toString());
+        }
+    };
+    auto refresh = [&] {
+        const int prior = selected;
+        list->clear();
+        for (int i = 0; i < notes.size(); ++i) {
+            const QVariantMap note = notes[i].toMap();
+            auto *item = new QListWidgetItem((note.value("pinned").toBool() ? "★  " : "") +
+                note.value("title", "Untitled note").toString());
+            item->setData(Qt::UserRole, i);
+            item->setToolTip(note.value("folder", "General").toString());
+            list->addItem(item);
+        }
+        for (int i = 0; i < list->count(); ++i)
+            list->item(i)->setHidden(!list->item(i)->text().contains(search->text(), Qt::CaseInsensitive) &&
+                !notes[list->item(i)->data(Qt::UserRole).toInt()].toMap().value("body").toString()
+                    .contains(search->text(), Qt::CaseInsensitive));
+        for (int i = 0; i < list->count(); ++i)
+            if (list->item(i)->data(Qt::UserRole).toInt() == prior && !list->item(i)->isHidden()) {
+                list->setCurrentRow(i); break;
+            }
+    };
+    auto loadNote = [&](int row) {
+        autosave->stop();
+        saveCurrent();
+        if (row < 0 || row >= list->count()) return;
+        selected = list->item(row)->data(Qt::UserRole).toInt();
+        if (selected < 0 || selected >= notes.size()) return;
+        loading = true;
+        const QVariantMap note = notes[selected].toMap();
+        title->setText(note.value("title").toString());
+        editor->setPlainText(note.value("body").toString());
+        const QString noteFolder = note.value("folder", "General").toString();
+        if (folder->findText(noteFolder) < 0) folder->addItem(noteFolder);
+        folder->setCurrentText(noteFolder);
+        pinned->setChecked(note.value("pinned").toBool());
+        loading = false;
+    };
+    connect(autosave, &QTimer::timeout, &dialog, saveCurrent);
+    auto scheduleSave = [&] { if (!loading && selected >= 0) autosave->start(); };
+    connect(title, &QLineEdit::textChanged, &dialog, [&, scheduleSave](const QString &) { scheduleSave(); });
+    connect(editor, &QTextEdit::textChanged, &dialog, scheduleSave);
+    connect(folder, &QComboBox::currentTextChanged, &dialog, [&, scheduleSave](const QString &) { scheduleSave(); });
+    connect(pinned, &QCheckBox::toggled, &dialog, [&, scheduleSave](bool) { scheduleSave(); });
+    connect(list, &QListWidget::currentRowChanged, &dialog, loadNote);
+    connect(search, &QLineEdit::textChanged, &dialog, [&](const QString &) { refresh(); });
+    connect(add, &QPushButton::clicked, &dialog, [&] {
+        saveCurrent();
+        const QWidget *activeTab = m_tabs ? m_tabs->currentWidget() : nullptr;
+        const bool privateTab = activeTab && activeTab->property("privateMode").toBool();
+        const QString sourceUrl = (!privateTab && currentView()) ? currentView()->url().toString() : QString();
+        notes.append(QVariantMap{{"title", "Untitled note"}, {"body", ""}, {"url", sourceUrl},
+            {"folder", folder->currentText().isEmpty() ? "General" : folder->currentText()}, {"pinned", false}});
+        selected = notes.size() - 1;
+        settings.setValue("browser/notes", notes);
+        refresh();
+        for (int i = 0; i < list->count(); ++i)
+            if (list->item(i)->data(Qt::UserRole).toInt() == selected) { list->setCurrentRow(i); break; }
+        title->setFocus();
+        title->selectAll();
     });
+    connect(save, &QPushButton::clicked, &dialog, [&] { saveCurrent(); });
     connect(remove, &QPushButton::clicked, &dialog, [&] {
+        autosave->stop();
+        saveCurrent();
         if (selected < 0 || selected >= notes.size()) return;
         notes.removeAt(selected);
+        selected = -1;
         settings.setValue("browser/notes", notes);
-        selected = -1; refresh(); title->clear(); editor->clear();
+        refresh();
+        title->clear(); editor->clear(); pinned->setChecked(false);
     });
-    if (!notes.isEmpty()) list->setCurrentRow(0);
+    connect(newFolder, &QPushButton::clicked, &dialog, [&] {
+        bool ok = false;
+        const QString name = QInputDialog::getText(&dialog, "New notes folder", "Folder name:",
+            QLineEdit::Normal, QString(), &ok).trimmed();
+        if (ok && !name.isEmpty() && folder->findText(name) < 0) folder->addItem(name);
+        if (ok && !name.isEmpty()) folder->setCurrentText(name);
+    });
+
+    refresh();
+    if (!notes.isEmpty() && list->count() > 0) list->setCurrentRow(0);
+    else { selected = -1; }
     dialog.exec();
+    autosave->stop();
+    saveCurrent();
     settings.setValue("browser/notes", notes);
 }
 
