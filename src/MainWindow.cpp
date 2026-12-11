@@ -7,6 +7,7 @@
 #include <QFrame>
 #include <QKeySequence>
 #include <QLineEdit>
+#include <QComboBox>
 #include <QPropertyAnimation>
 #include <QPushButton>
 #include <QShortcut>
@@ -147,6 +148,20 @@ void MainWindow::buildInterface()
     workspaceLabel->setObjectName("sectionLabel");
     workspaceLabel->setEnabled(false);
     side->addWidget(workspaceLabel);
+    m_workspaceSelector = new QComboBox(m_sidebar);
+    m_workspaceSelector->setObjectName("workspaceSelector");
+    QSettings workspaceSettings;
+    QStringList workspaces = workspaceSettings.value("browser/workspaces").toStringList();
+    if (workspaces.isEmpty()) workspaces = {"Personal"};
+    m_currentWorkspace = workspaceSettings.value("browser/currentWorkspace", workspaces.first()).toString();
+    if (!workspaces.contains(m_currentWorkspace)) m_currentWorkspace = workspaces.first();
+    m_workspaceSelector->addItems(workspaces);
+    m_workspaceSelector->setCurrentText(m_currentWorkspace);
+    side->addWidget(m_workspaceSelector);
+    auto *addWorkspace = new QPushButton("+   New workspace", m_sidebar);
+    addWorkspace->setObjectName("navItem");
+    side->addWidget(addWorkspace);
+    connect(addWorkspace, &QPushButton::clicked, this, &MainWindow::createWorkspace);
 
     auto *home = new QPushButton("⌂   Home", m_sidebar);
     auto *notes = new QPushButton("▤   Notes", m_sidebar);
@@ -239,6 +254,7 @@ void MainWindow::buildInterface()
         if (m_tabs->count() == 0) addTab();
     });
     connect(m_tabs, &QTabWidget::currentChanged, this, [this] { updateAddressBar(); applyMemoryPolicy(); });
+    connect(m_workspaceSelector, &QComboBox::currentTextChanged, this, &MainWindow::switchWorkspace);
     contentLayout->addWidget(m_tabs, 1);
 
     root->addWidget(m_sidebar);
@@ -383,6 +399,7 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
     pageLayout->setContentsMargins(0, 0, 0, 0);
     pageLayout->setSpacing(0);
     page->setProperty("privateMode", privateMode);
+    page->setProperty("workspace", m_currentWorkspace);
     auto *view = new QWebEngineView(page);
     if (privateMode) {
         if (!m_privateProfile) {
@@ -437,6 +454,7 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
     });
 
     const int index = m_tabs->addTab(page, privateMode ? "◉ Private" : "New tab");
+    m_tabs->tabBar()->setTabVisible(index, true);
     m_tabs->setCurrentIndex(index);
     if (url.scheme() == "arcane") {
         view->setHtml(newTabHtml(m_darkTheme), QUrl("arcane://newtab"));
@@ -803,6 +821,45 @@ void MainWindow::showFirstRunTutorial()
         Q_UNUSED(advance);
     }
     settings.setValue("onboarding/completed", true);
+}
+
+
+void MainWindow::switchWorkspace(const QString &name)
+{
+    if (name.trimmed().isEmpty()) return;
+    m_currentWorkspace = name;
+    QSettings settings;
+    settings.setValue("browser/currentWorkspace", name);
+    int firstVisible = -1;
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        QWidget *page = m_tabs->widget(i);
+        const bool visible = page && page->property("workspace").toString() == name;
+        m_tabs->tabBar()->setTabVisible(i, visible);
+        if (visible && firstVisible < 0) firstVisible = i;
+    }
+    if (firstVisible >= 0) m_tabs->setCurrentIndex(firstVisible);
+    else addTab();
+    updateAddressBar();
+    applyMemoryPolicy();
+}
+
+void MainWindow::createWorkspace()
+{
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, "New workspace",
+        "Workspace name:", QLineEdit::Normal, QString(), &ok).trimmed();
+    if (!ok || name.isEmpty()) return;
+    for (int i = 0; i < m_workspaceSelector->count(); ++i)
+        if (m_workspaceSelector->itemText(i).compare(name, Qt::CaseInsensitive) == 0) {
+            m_workspaceSelector->setCurrentIndex(i);
+            return;
+        }
+    m_workspaceSelector->addItem(name);
+    QSettings settings;
+    QStringList workspaces = settings.value("browser/workspaces").toStringList();
+    workspaces.append(name);
+    settings.setValue("browser/workspaces", workspaces);
+    m_workspaceSelector->setCurrentText(name);
 }
 
 void MainWindow::toggleSidebar()
