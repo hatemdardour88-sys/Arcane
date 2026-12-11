@@ -199,7 +199,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     m_darkTheme = m_themeMode == "System"
         ? QApplication::palette().color(QPalette::Window).lightness() < 128
         : m_themeMode != "Light";
-    m_requestBlocker = new BasicRequestBlocker;
+    m_requestBlocker = new BasicRequestBlocker(this);
     m_networkManager = new QNetworkAccessManager(this);
     QSettings privacySettings;
     m_requestBlocker->setEnabled(privacySettings.value("privacy/adBlockingEnabled", true).toBool());
@@ -659,6 +659,7 @@ void MainWindow::cleanupPrivateSession()
     }
     QWebEngineProfile *profile = m_privateProfile;
     m_privateProfile = nullptr;
+    delete m_privateRequestBlocker;
     m_privateRequestBlocker = nullptr;
     profile->cookieStore()->deleteAllCookies();
     profile->clearHttpCache();
@@ -719,7 +720,7 @@ void MainWindow::toggleSplitView()
     if (page->property("privateMode").toBool()) {
         if (!m_privateProfile) {
             m_privateProfile = new QWebEngineProfile(this);
-            m_privateRequestBlocker = new BasicRequestBlocker;
+            m_privateRequestBlocker = new BasicRequestBlocker(this);
             m_privateRequestBlocker->setEnabled(QSettings().value("privacy/adBlockingEnabled", true).toBool());
             if (!m_filterCache.isEmpty()) m_privateRequestBlocker->replaceFilterList(m_filterCache);
             m_privateProfile->setUrlRequestInterceptor(m_privateRequestBlocker);
