@@ -27,6 +27,13 @@
 #include <QSettings>
 #include <QDateTime>
 #include <QFormLayout>
+#include <QFileDialog>
+#include <QFile>
+#include <QFileInfo>
+#include <QRegularExpression>
+#include <QStandardPaths>
+#include <QDesktopServices>
+#include <QWebEngineDownloadRequest>
 #include <QStatusBar>
 #include <QWebEngineSettings>
 #include <QWebEngineView>
@@ -97,7 +104,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
     resize(1440, 900);
     setMinimumSize(900, 600);
-    QWebEngineProfile::defaultProfile()->setRequestInterceptor(new BasicRequestBlocker(this));
+    auto *regularProfile = QWebEngineProfile::defaultProfile();
+    regularProfile->setRequestInterceptor(new BasicRequestBlocker(this));
+    connect(regularProfile, &QWebEngineProfile::downloadRequested, this, &MainWindow::handleDownload);
     buildInterface();
     setTheme(m_darkTheme);
     addTab();
@@ -105,6 +114,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     m_memoryPolicyTimer->setInterval(15000);
     connect(m_memoryPolicyTimer, &QTimer::timeout, this, &MainWindow::applyMemoryPolicy);
     m_memoryPolicyTimer->start();
+    QTimer::singleShot(0, this, &MainWindow::showFirstRunTutorial);
 }
 
 void MainWindow::buildInterface()
@@ -151,6 +161,14 @@ void MainWindow::buildInterface()
     history->setObjectName("navItem");
     side->insertWidget(side->indexOf(home) + 3, history);
     connect(history, &QPushButton::clicked, this, &MainWindow::showHistoryManager);
+    auto *downloads = new QPushButton("↓   Downloads", m_sidebar);
+    downloads->setObjectName("navItem");
+    side->addWidget(downloads);
+    connect(downloads, &QPushButton::clicked, this, &MainWindow::showDownloadsManager);
+    auto *import = new QPushButton("⇧   Import bookmarks", m_sidebar);
+    import->setObjectName("navItem");
+    side->addWidget(import);
+    connect(import, &QPushButton::clicked, this, &MainWindow::importBookmarksHtml);
     side->addStretch();
 
     auto *theme = new QPushButton("◐   Toggle appearance", m_sidebar);
@@ -369,6 +387,7 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
         if (!m_privateProfile) {
             m_privateProfile = new QWebEngineProfile(this); // Off-the-record profile.
             m_privateProfile->setRequestInterceptor(new BasicRequestBlocker(this));
+            connect(m_privateProfile, &QWebEngineProfile::downloadRequested, this, &MainWindow::handleDownload);
         }
         view->setPage(new QWebEnginePage(m_privateProfile, view));
     }
@@ -654,6 +673,133 @@ void MainWindow::showHistoryManager()
         list->clear();
     });
     dialog.exec();
+}
+
+
+void MainWindow::handleDownload(QWebEngineDownloadRequest *download)
+{
+    if (!download) return;
+    const QString suggested = download->suggestedFileName();
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    const QString target = QFileDialog::getSaveFileName(this, "Save download",
+        QDir(folder).filePath(suggested.isEmpty() ? "download" : suggested));
+    if (target.isEmpty()) {
+        download->cancel();
+        return;
+    }
+    const QFileInfo fileInfo(target);
+    download->setDownloadDirectory(fileInfo.absolutePath());
+    download->setDownloadFileName(fileInfo.fileName());
+    connect(download, &QWebEngineDownloadRequest::stateChanged, this,
+        [this, download, target](QWebEngineDownloadRequest::DownloadState state) {
+            if (state == QWebEngineDownloadRequest::DownloadCompleted) {
+                QSettings settings;
+                QVariantList items = settings.value("browser/downloads").toList();
+                items.prepend(QVariantMap{{"path", target}, {"date", QDateTime::currentDateTime().toString(Qt::ISODate)}});
+                while (items.size() > 300) items.removeLast();
+                settings.setValue("browser/downloads", items);
+                statusBar()->showMessage("Download completed: " + QFileInfo(target).fileName(), 5000);
+            } else if (state == QWebEngineDownloadRequest::DownloadInterrupted) {
+                statusBar()->showMessage("Download interrupted", 5000);
+            }
+        });
+    download->accept();
+}
+
+void MainWindow::showDownloadsManager()
+{
+    QSettings settings;
+    QVariantList items = settings.value("browser/downloads").toList();
+    QDialog dialog(this);
+    dialog.setWindowTitle("ARCANE Downloads");
+    dialog.resize(680, 420);
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *list = new QListWidget(&dialog);
+    auto *buttons = new QHBoxLayout;
+    auto *open = new QPushButton("Open file", &dialog);
+    auto *remove = new QPushButton("Remove from list", &dialog);
+    buttons->addWidget(open); buttons->addWidget(remove);
+    layout->addWidget(list, 1); layout->addLayout(buttons);
+    auto refresh = [&] {
+        list->clear();
+        for (const QVariant &v : items) {
+            const QString path = v.toMap().value("path").toString();
+            list->addItem(QFileInfo(path).fileName() + "  —  " + path);
+        }
+    };
+    refresh();
+    auto openSelected = [&] {
+        const int row = list->currentRow();
+        if (row >= 0 && row < items.size())
+            QDesktopServices::openUrl(QUrl::fromLocalFile(items[row].toMap().value("path").toString()));
+    };
+    connect(open, &QPushButton::clicked, &dialog, openSelected);
+    connect(list, &QListWidget::itemDoubleClicked, &dialog, [openSelected](QListWidgetItem *) { openSelected(); });
+    connect(remove, &QPushButton::clicked, &dialog, [&] {
+        const int row = list->currentRow();
+        if (row < 0 || row >= items.size()) return;
+        items.removeAt(row); settings.setValue("browser/downloads", items); refresh();
+    });
+    dialog.exec();
+}
+
+void MainWindow::importBookmarksHtml()
+{
+    const QString path = QFileDialog::getOpenFileName(this, "Import bookmarks",
+        QString(), "Bookmark HTML (*.html *.htm)");
+    if (path.isEmpty()) return;
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        QMessageBox::warning(this, "Import failed", "ARCANE could not read that file.");
+        return;
+    }
+    const QString html = QString::fromUtf8(file.readAll());
+    const QRegularExpression linkPattern(
+        R"(<A\\s+[^>]*HREF=[\"']([^\"']+)[\"'][^>]*>(.*?)</A>)",
+        QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
+    QSettings settings;
+    QVariantList bookmarks = settings.value("browser/bookmarks").toList();
+    int imported = 0;
+    auto matches = linkPattern.globalMatch(html);
+    while (matches.hasNext()) {
+        const auto match = matches.next();
+        const QUrl url(match.captured(1).trimmed());
+        if (!url.isValid() || (url.scheme() != "http" && url.scheme() != "https")) continue;
+        bool exists = false;
+        for (const QVariant &v : bookmarks)
+            if (v.toMap().value("url").toString() == url.toString()) { exists = true; break; }
+        if (exists) continue;
+        QString title = match.captured(2);
+        title.remove(QRegularExpression("<[^>]*>"));
+        title = title.trimmed();
+        bookmarks.append(QVariantMap{{"title", title.isEmpty() ? url.host() : title}, {"url", url.toString()}});
+        ++imported;
+    }
+    settings.setValue("browser/bookmarks", bookmarks);
+    QMessageBox::information(this, "Import complete",
+        QString("Imported %1 bookmarks. Existing bookmarks were kept.").arg(imported));
+}
+
+void MainWindow::showFirstRunTutorial()
+{
+    QSettings settings;
+    if (settings.value("onboarding/completed", false).toBool()) return;
+    const QStringList pages = {
+        "Welcome to ARCANE. This short tour introduces the browser's main controls.",
+        "Tabs and Split View: use Ctrl+T for a tab, Ctrl+Shift+N for a private tab, and Ctrl+Shift+S to split the current tab.",
+        "Notes and bookmarks: save notes locally, bookmark pages, and reopen them from the sidebar.",
+        "Privacy: private tabs use a separate temporary profile. Website access to sensitive capabilities requires your approval.",
+        "You can import bookmarks from an HTML export using Import bookmarks. More browser migration options are still being developed."
+    };
+    for (int i = 0; i < pages.size(); ++i) {
+        QMessageBox box(this);
+        box.setWindowTitle("ARCANE · First-run tour");
+        box.setText(pages[i]);
+        box.setStandardButtons(i == pages.size() - 1 ? QMessageBox::Finish : QMessageBox::Next | QMessageBox::Cancel);
+        const int result = box.exec();
+        if (result == QMessageBox::Cancel) return;
+    }
+    settings.setValue("onboarding/completed", true);
 }
 
 void MainWindow::toggleSidebar()
