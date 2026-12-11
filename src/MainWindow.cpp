@@ -199,14 +199,25 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     m_darkTheme = m_themeMode == "System"
         ? QApplication::palette().color(QPalette::Window).lightness() < 128
         : m_themeMode != "Light";
-    m_requestBlocker = new BasicRequestBlocker(this);
     m_networkManager = new QNetworkAccessManager(this);
+    const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    const QString profilePath = QDir(appData).filePath("BrowserProfile");
+    const QString cachePath = QDir(appData).filePath("BrowserCache");
+    QDir().mkpath(profilePath);
+    QDir().mkpath(cachePath);
+    m_regularProfile = new QWebEngineProfile("ARCANE-Regular", qApp);
+    m_regularProfile->setPersistentStoragePath(profilePath);
+    m_regularProfile->setCachePath(cachePath);
+    m_regularProfile->setHttpCacheType(QWebEngineProfile::DiskHttpCache);
+    m_regularProfile->setHttpCacheMaximumSize(256 * 1024 * 1024);
+    m_regularProfile->setPersistentCookiesPolicy(QWebEngineProfile::AllowPersistentCookies);
+    m_regularProfile->setPersistentPermissionsPolicy(QWebEngineProfile::PersistentPermissionsPolicy::AskEveryTime);
+    m_requestBlocker = new BasicRequestBlocker(m_regularProfile);
     QSettings privacySettings;
     m_requestBlocker->setEnabled(privacySettings.value("privacy/adBlockingEnabled", true).toBool());
-    auto *regularProfile = QWebEngineProfile::defaultProfile();
-    regularProfile->setUrlRequestInterceptor(m_requestBlocker);
+    m_regularProfile->setUrlRequestInterceptor(m_requestBlocker);
     loadFilterLists();
-    connect(regularProfile, &QWebEngineProfile::downloadRequested, this,
+    connect(m_regularProfile, &QWebEngineProfile::downloadRequested, this,
         [this](QWebEngineDownloadRequest *download) { handleDownload(download, false); });
     buildInterface();
     setTheme(m_darkTheme);
@@ -728,6 +739,8 @@ void MainWindow::toggleSplitView()
                 [this](QWebEngineDownloadRequest *download) { handleDownload(download, true); });
         }
         secondary->setPage(new QWebEnginePage(m_privateProfile, secondary));
+    } else {
+        secondary->setPage(new QWebEnginePage(m_regularProfile, secondary));
     }
     applySecureWebSettings(secondary);
     connect(secondary->page(), &QWebEnginePage::fullScreenRequested, this,
@@ -816,7 +829,7 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
     if (privateMode) {
         if (!m_privateProfile) {
             m_privateProfile = new QWebEngineProfile(this); // Off-the-record profile.
-            m_privateRequestBlocker = new BasicRequestBlocker;
+            m_privateRequestBlocker = new BasicRequestBlocker(m_privateProfile);
             m_privateRequestBlocker->setEnabled(QSettings().value("privacy/adBlockingEnabled", true).toBool());
             if (!m_filterCache.isEmpty()) m_privateRequestBlocker->replaceFilterList(m_filterCache);
             m_privateProfile->setUrlRequestInterceptor(m_privateRequestBlocker);
@@ -824,6 +837,8 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
                 [this](QWebEngineDownloadRequest *download) { handleDownload(download, true); });
         }
         view->setPage(new QWebEnginePage(m_privateProfile, view));
+    } else {
+        view->setPage(new QWebEnginePage(m_regularProfile, view));
     }
     applySecureWebSettings(view);
     connect(view->page(), &QWebEnginePage::fullScreenRequested, this,
