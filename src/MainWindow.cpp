@@ -93,6 +93,22 @@ public:
         m_enabled = enabled;
     }
 
+    void setAllowedHosts(const QStringList &hosts)
+    {
+        QSet<QString> normalized;
+        for (QString host : hosts) {
+            host = host.trimmed().toLower();
+            while (host.startsWith('.')) host.remove(0, 1);
+            while (host.endsWith('.')) host.chop(1);
+            if (!host.isEmpty() && host.contains('.') &&
+                !host.contains('/') && !host.contains(' ') &&
+                !host.contains(':') && !host.contains('*'))
+                normalized.insert(host);
+        }
+        QMutexLocker lock(&m_mutex);
+        m_userAllowedHosts = normalized;
+    }
+
     void replaceFilterList(const QString &contents)
     {
         QSet<QString> blocked;
@@ -123,7 +139,8 @@ public:
         if (host.isEmpty()) return;
         QMutexLocker lock(&m_mutex);
         if (!m_enabled) return;
-        if (matchesDomain(m_allowedHosts, host)) return;
+        if (matchesDomain(m_allowedHosts, host) ||
+            matchesDomain(m_userAllowedHosts, host)) return;
         if (matchesDomain(m_blockedHosts, host)) info.block(true);
     }
 
@@ -139,6 +156,7 @@ private:
     QSet<QString> m_builtinHosts;
     QSet<QString> m_blockedHosts;
     QSet<QString> m_allowedHosts;
+    QSet<QString> m_userAllowedHosts;
     bool m_enabled = true;
 };
 
@@ -148,7 +166,7 @@ void applySecureWebSettings(QWebEngineView *view)
     if (!view || !view->settings()) return;
     auto *settings = view->settings();
     settings->setAttribute(QWebEngineSettings::PluginsEnabled, false);
-    settings->setAttribute(QWebEngineSettings::JavascriptCanOpenWindows, true);
+    settings->setAttribute(QWebEngineSettings::JavascriptCanOpenWindows, false);
     settings->setAttribute(QWebEngineSettings::JavascriptCanAccessClipboard, false);
     settings->setAttribute(QWebEngineSettings::LocalContentCanAccessFileUrls, false);
     settings->setAttribute(QWebEngineSettings::LocalContentCanAccessRemoteUrls, false);
@@ -216,6 +234,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     m_requestBlocker = new BasicRequestBlocker(m_regularProfile);
     QSettings privacySettings;
     m_requestBlocker->setEnabled(privacySettings.value("privacy/adBlockingEnabled", true).toBool());
+    m_requestBlocker->setAllowedHosts(privacySettings.value("privacy/allowedDomains").toStringList());
     m_regularProfile->setUrlRequestInterceptor(m_requestBlocker);
     loadFilterLists();
     connect(m_regularProfile, &QWebEngineProfile::downloadRequested, this,
@@ -737,7 +756,9 @@ void MainWindow::toggleSplitView()
         if (!m_privateProfile) {
             m_privateProfile = new QWebEngineProfile(this);
             m_privateRequestBlocker = new BasicRequestBlocker(m_privateProfile);
-            m_privateRequestBlocker->setEnabled(QSettings().value("privacy/adBlockingEnabled", true).toBool());
+            const QSettings privacySettings;
+            m_privateRequestBlocker->setEnabled(privacySettings.value("privacy/adBlockingEnabled", true).toBool());
+            m_privateRequestBlocker->setAllowedHosts(privacySettings.value("privacy/allowedDomains").toStringList());
             if (!m_filterCache.isEmpty()) m_privateRequestBlocker->replaceFilterList(m_filterCache);
             m_privateProfile->setUrlRequestInterceptor(m_privateRequestBlocker);
             connect(m_privateProfile, &QWebEngineProfile::downloadRequested, this,
@@ -1778,21 +1799,32 @@ void MainWindow::importBrowserData()
         else if (hint.contains("bing")) importedSearchEngine = "Bing";
         else if (hint.contains("duckduckgo")) importedSearchEngine = "DuckDuckGo";
         else if (hint.contains("brave")) importedSearchEngine = "Brave Search";
-        if (!importedSearchEngine.isEmpty()) {
-            settings.setValue("browser/searchEngine", importedSearchEngine);
-            m_searchEngine = importedSearchEngine;
-            for (QWebEngineView *view : findChildren<QWebEngineView *>())
-                if (view && view->url().scheme() == "arcane")
-                    view->setHtml(newTabHtml(m_darkTheme, m_searchEngine), QUrl("arcane://newtab"));
-        } else {
+        if (importedSearchEngine.isEmpty())
             errors.append("The source search provider is not one of ARCANE's supported choices.");
-        }
     }
+
+    QString preview = QString("Ready to import %1 bookmark(s) and %2 history entr(y/ies).")
+        .arg(importedBookmarks).arg(importedHistory);
+    if (!importedSearchEngine.isEmpty())
+        preview += "\nDefault search engine: " + importedSearchEngine;
+    if (!errors.isEmpty())
+        preview += "\n\nWarnings:\n• " + errors.join("\n• ");
+    preview += "\n\nARCANE will copy only the selected data into its own profile. Source browser data will not be changed.";
+    if (QMessageBox::question(this, "Review browser import", preview,
+        QMessageBox::Ok | QMessageBox::Cancel, QMessageBox::Ok) != QMessageBox::Ok)
+        return;
 
     if (importedBookmarks > 0) settings.setValue("browser/bookmarks", savedBookmarks);
     if (importedHistory > 0) {
         while (savedHistory.size() > 2000) savedHistory.removeFirst();
         settings.setValue("browser/history", savedHistory);
+    }
+    if (!importedSearchEngine.isEmpty()) {
+        settings.setValue("browser/searchEngine", importedSearchEngine);
+        m_searchEngine = importedSearchEngine;
+        for (QWebEngineView *view : findChildren<QWebEngineView *>())
+            if (view && view->url().scheme() == "arcane")
+                view->setHtml(newTabHtml(m_darkTheme, m_searchEngine), QUrl("arcane://newtab"));
     }
     QString summary = QString("Imported %1 bookmarks and %2 history entries.")
         .arg(importedBookmarks).arg(importedHistory);
@@ -2027,7 +2059,7 @@ void MainWindow::showPrivacySettings()
     QSettings settings;
     QDialog dialog(this);
     dialog.setWindowTitle("ARCANE Privacy");
-    dialog.resize(560, 330);
+    dialog.resize(600, 470);
     auto *layout = new QVBoxLayout(&dialog);
     auto *blocking = new QCheckBox("Block known advertising and tracking domains", &dialog);
     blocking->setChecked(settings.value("privacy/adBlockingEnabled", true).toBool());
@@ -2037,6 +2069,13 @@ void MainWindow::showPrivacySettings()
         "advanced filter syntax are not supported yet. Filter-list hosts will see a request when lists update.",
         &dialog);
     detail->setWordWrap(true);
+    auto *allowlistLabel = new QLabel("Sites excluded from domain-based blocking (one hostname per line):", &dialog);
+    auto *allowlist = new QTextEdit(&dialog);
+    allowlist->setAcceptRichText(false);
+    allowlist->setPlaceholderText("example.com");
+    allowlist->setMaximumHeight(110);
+    allowlist->setPlainText(settings.value("privacy/allowedDomains").toStringList().join("\n"));
+    auto *saveAllowlist = new QPushButton("Save site exceptions", &dialog);
     auto *status = new QLabel(&dialog);
     const QDateTime updated = settings.value("privacy/filterListsUpdated").toDateTime();
     status->setText(updated.isValid()
@@ -2047,6 +2086,9 @@ void MainWindow::showPrivacySettings()
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
     layout->addWidget(blocking);
     layout->addWidget(detail);
+    layout->addWidget(allowlistLabel);
+    layout->addWidget(allowlist);
+    layout->addWidget(saveAllowlist);
     layout->addWidget(status);
     layout->addWidget(update);
     layout->addWidget(clearData);
@@ -2057,6 +2099,30 @@ void MainWindow::showPrivacySettings()
         s.setValue("privacy/adBlockingEnabled", enabled);
         if (m_requestBlocker) m_requestBlocker->setEnabled(enabled);
         if (m_privateRequestBlocker) m_privateRequestBlocker->setEnabled(enabled);
+    });
+    connect(saveAllowlist, &QPushButton::clicked, &dialog, [this, allowlist, status] {
+        QStringList domains;
+        const QStringList lines = allowlist->toPlainText().split('\n');
+        for (QString host : lines) {
+            host = host.trimmed().toLower();
+            while (host.startsWith('.')) host.remove(0, 1);
+            while (host.endsWith('.')) host.chop(1);
+            if (host.isEmpty()) continue;
+            static const QRegularExpression validHost(
+                R"(^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$)");
+            if (!validHost.match(host).hasMatch() || !host.contains('.') ||
+                host.contains("..")) {
+                QMessageBox::warning(&dialog, "Invalid hostname",
+                    "Enter hostnames only, such as example.com. Do not include a URL, path, or wildcard.");
+                return;
+            }
+            if (!domains.contains(host)) domains.append(host);
+        }
+        QSettings s;
+        s.setValue("privacy/allowedDomains", domains);
+        if (m_requestBlocker) m_requestBlocker->setAllowedHosts(domains);
+        if (m_privateRequestBlocker) m_privateRequestBlocker->setAllowedHosts(domains);
+        status->setText(QString("Saved %1 site exception(s).").arg(domains.size()));
     });
     connect(update, &QPushButton::clicked, &dialog, [this, status] {
         QSettings s;

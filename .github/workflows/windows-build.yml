@@ -40,6 +40,9 @@ jobs:
         with:
           arch: x64
 
+      - name: Security and import regression checks
+        run: python tests/check_security_invariants.py
+
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 
