@@ -359,7 +359,8 @@ void MainWindow::applyMemoryPolicy()
             const bool selectedTab = (i == m_tabs->currentIndex());
             // Qt's recommendation protects audible/media pages from being
             // frozen while a call or playback is active in a background tab.
-            const bool mediaNeedsPage = view->page()->recommendedState() == QWebEnginePage::LifecycleState::Active;
+            const bool mediaNeedsPage = view->page()->property("keepActiveForMedia").toBool() ||
+                view->page()->recommendedState() == QWebEnginePage::LifecycleState::Active;
             const auto target = (selectedTab || mediaNeedsPage)
                 ? QWebEnginePage::LifecycleState::Active
                 : QWebEnginePage::LifecycleState::Frozen;
@@ -405,10 +406,38 @@ void MainWindow::toggleSplitView()
         secondary->setPage(new QWebEnginePage(m_privateProfile, secondary));
     }
     applySecureWebSettings(secondary);
+    connect(secondary->page(), &QWebEnginePage::featurePermissionRequested, this,
+        [this, webPage = secondary->page()](const QUrl &origin, QWebEnginePage::Feature feature) {
+            QString featureName = "this capability";
+            switch (feature) {
+            case QWebEnginePage::Geolocation: featureName = "your location"; break;
+            case QWebEnginePage::MediaAudioCapture: featureName = "your microphone"; break;
+            case QWebEnginePage::MediaVideoCapture: featureName = "your camera"; break;
+            case QWebEnginePage::MediaAudioVideoCapture: featureName = "your camera and microphone"; break;
+            case QWebEnginePage::DesktopVideoCapture: featureName = "screen sharing"; break;
+            case QWebEnginePage::DesktopAudioVideoCapture: featureName = "screen and system-audio sharing"; break;
+            case QWebEnginePage::Notifications: featureName = "notifications"; break;
+            default: break;
+            }
+            QMessageBox prompt(QMessageBox::Question, "Website permission",
+                origin.host() + " wants to access " + featureName + ".",
+                QMessageBox::NoButton, this);
+            auto *allow = prompt.addButton("Allow", QMessageBox::AcceptRole);
+            prompt.addButton("Block", QMessageBox::RejectRole);
+            prompt.exec();
+            const bool granted = prompt.clickedButton() == allow;
+            if (granted && (feature == QWebEnginePage::MediaAudioCapture ||
+                feature == QWebEnginePage::MediaVideoCapture ||
+                feature == QWebEnginePage::MediaAudioVideoCapture))
+                webPage->setProperty("keepActiveForMedia", true);
+            webPage->setFeaturePermission(origin, feature,
+                granted ? QWebEnginePage::PermissionGrantedByUser : QWebEnginePage::PermissionDeniedByUser);
+        });
     secondary->setObjectName("splitSecondary");
     secondary->setUrl(primary->url().isEmpty() ? QUrl("https://www.google.com") : primary->url());
-    connect(secondary, &QWebEngineView::urlChanged, this, [this, secondary](const QUrl &) {
+    connect(secondary, &QWebEngineView::urlChanged, this, [this, secondary, page](const QUrl &url) {
         if (secondary == currentView()) updateAddressBar();
+        recordHistory(url, secondary->title(), page->property("privateMode").toBool());
     });
     connect(secondary, &QWebEngineView::loadProgress, this, [this, secondary](int progress) {
         if (secondary == currentView() && progress == 100) updateAddressBar();
