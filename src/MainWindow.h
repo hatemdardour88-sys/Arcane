@@ -43,5 +43,9 @@ private:
     QWebEngineView *currentView() const;
     void toggleSplitView();
     void applyMemoryPolicy();
+    void showNotesManager();
+    void showBookmarksManager();
+    void showHistoryManager();
+    void recordHistory(const QUrl &url, const QString &title, bool privateMode);
     QUrl resolveInput(const QString &input) const;
 };
