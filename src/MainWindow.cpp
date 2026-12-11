@@ -17,6 +17,10 @@
 #include <QVBoxLayout>
 #include <QWebEnginePage>
 #include <QWebEngineProfile>
+#include <QWebEngineUrlRequestInterceptor>
+#include <QWebEngineUrlRequestInfo>
+#include <QMessageBox>
+#include <QStatusBar>
 #include <QWebEngineSettings>
 #include <QWebEngineView>
 #include <QWidget>
@@ -25,6 +29,30 @@
 #include <QEasingCurve>
 
 namespace {
+class BasicRequestBlocker final : public QWebEngineUrlRequestInterceptor
+{
+public:
+    explicit BasicRequestBlocker(QObject *parent = nullptr)
+        : QWebEngineUrlRequestInterceptor(parent) {}
+
+    void interceptRequest(QWebEngineUrlRequestInfo &info) override
+    {
+        static const QStringList blockedHosts = {
+            "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+            "googletagmanager.com", "google-analytics.com", "adservice.google.com",
+            "ads.yahoo.com", "adnxs.com", "taboola.com", "outbrain.com",
+            "scorecardresearch.com", "hotjar.com", "segment.io"
+        };
+        const QString host = info.requestUrl().host().toLower();
+        for (const QString &domain : blockedHosts) {
+            if (host == domain || host.endsWith("." + domain)) {
+                info.block(true);
+                return;
+            }
+        }
+    }
+};
+
 void applySecureWebSettings(QWebEngineView *view)
 {
     if (!view || !view->settings()) return;
@@ -62,6 +90,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
     resize(1440, 900);
     setMinimumSize(900, 600);
+    QWebEngineProfile::defaultProfile()->setRequestInterceptor(new BasicRequestBlocker(this));
     buildInterface();
     setTheme(m_darkTheme);
     addTab();
@@ -153,6 +182,9 @@ void MainWindow::buildInterface()
     auto *split = makeTool("◫", "chromeButton");
     split->setToolTip("Toggle Split View (Ctrl+Shift+\\)");
     connect(split, &QToolButton::clicked, this, &MainWindow::toggleSplitView);
+    auto *privateTab = makeTool("◉", "chromeButton");
+    privateTab->setToolTip("New private tab");
+    connect(privateTab, &QToolButton::clicked, this, &MainWindow::addPrivateTab);
     auto *newTab = makeTool("+", "chromeButton");
     connect(sidebarToggle, &QToolButton::clicked, this, &MainWindow::toggleSidebar);
     connect(back, &QToolButton::clicked, this, [this] { if (currentView()) currentView()->back(); });
@@ -172,6 +204,8 @@ void MainWindow::buildInterface()
         QWidget *page = m_tabs->widget(index);
         const auto views = page ? page->findChildren<QWebEngineView *>() : QList<QWebEngineView *>();
         if (views.isEmpty()) return;
+        if (!page->property("privateMode").toBool())
+            if (!page->property("privateMode").toBool())
         m_closedTabs.prepend(qMakePair(views.first()->url(), m_tabs->tabText(index)));
         if (m_closedTabs.size() > 10) m_closedTabs.removeLast();
         m_tabs->removeTab(index);
@@ -190,6 +224,7 @@ void MainWindow::buildInterface()
         connect(key, &QShortcut::activated, this, callback);
     };
     shortcut(QKeySequence("Ctrl+T"), [this] { addTab(); });
+    shortcut(QKeySequence("Ctrl+Shift+N"), [this] { addPrivateTab(); });
     shortcut(QKeySequence("Ctrl+Shift+S"), [this] { toggleSplitView(); });
     shortcut(QKeySequence("Ctrl+W"), [this] { closeCurrentTab(); });
     shortcut(QKeySequence("Ctrl+L"), [this] { m_address->setFocus(); m_address->selectAll(); });
@@ -307,18 +342,59 @@ void MainWindow::toggleSplitView()
     statusBar()->showMessage("Split View enabled · click either pane to browse independently", 2600);
 }
 
-void MainWindow::addTab(const QUrl &url)
+void MainWindow::addPrivateTab()
+{
+    addTab(QUrl("arcane://newtab"), true);
+    statusBar()->showMessage("Private session · history and cookies are not written to disk", 3500);
+}
+
+void MainWindow::addTab(const QUrl &url, bool privateMode)
 {
     auto *page = new QWidget(m_tabs);
     auto *pageLayout = new QHBoxLayout(page);
     pageLayout->setContentsMargins(0, 0, 0, 0);
     pageLayout->setSpacing(0);
+    page->setProperty("privateMode", privateMode);
     auto *view = new QWebEngineView(page);
+    if (privateMode) {
+        if (!m_privateProfile) {
+            m_privateProfile = new QWebEngineProfile(this); // Off-the-record profile.
+            m_privateProfile->setRequestInterceptor(new BasicRequestBlocker(this));
+        }
+        view->setPage(new QWebEnginePage(m_privateProfile, view));
+    }
     applySecureWebSettings(view);
+    connect(view->page(), &QWebEnginePage::featurePermissionRequested, this,
+        [this, page, webPage = view->page()](const QUrl &origin, QWebEnginePage::Feature feature) {
+            QString featureName = "this capability";
+            switch (feature) {
+            case QWebEnginePage::Geolocation: featureName = "your location"; break;
+            case QWebEnginePage::MediaAudioCapture: featureName = "your microphone"; break;
+            case QWebEnginePage::MediaVideoCapture: featureName = "your camera"; break;
+            case QWebEnginePage::MediaAudioVideoCapture: featureName = "your camera and microphone"; break;
+            case QWebEnginePage::DesktopVideoCapture: featureName = "screen sharing"; break;
+            case QWebEnginePage::DesktopAudioVideoCapture: featureName = "screen and system-audio sharing"; break;
+            case QWebEnginePage::Notifications: featureName = "notifications"; break;
+            default: break;
+            }
+            QMessageBox prompt(QMessageBox::Question, "Website permission",
+                origin.host() + " wants to access " + featureName + ".",
+                QMessageBox::NoButton, this);
+            auto *allow = prompt.addButton("Allow", QMessageBox::AcceptRole);
+            prompt.addButton("Block", QMessageBox::RejectRole);
+            prompt.exec();
+            webPage->setFeaturePermission(origin, feature,
+                prompt.clickedButton() == allow
+                    ? QWebEnginePage::PermissionGrantedByUser
+                    : QWebEnginePage::PermissionDeniedByUser);
+        });
     pageLayout->addWidget(view, 1);
     connect(view, &QWebEngineView::titleChanged, this, [this, view](const QString &title) {
         const int index = m_tabs->indexOf(view->parentWidget());
-        if (index >= 0) m_tabs->setTabText(index, title.isEmpty() ? "New tab" : title.left(22));
+        if (index >= 0) {
+            const bool isPrivate = view->parentWidget()->property("privateMode").toBool();
+            m_tabs->setTabText(index, (isPrivate ? "◉ " : "") + (title.isEmpty() ? QString("New tab") : title.left(20)));
+        }
     });
     connect(view, &QWebEngineView::urlChanged, this, [this, view](const QUrl &) {
         if (view == currentView()) updateAddressBar();
@@ -327,7 +403,7 @@ void MainWindow::addTab(const QUrl &url)
         if (view == currentView() && progress == 100) updateAddressBar();
     });
 
-    const int index = m_tabs->addTab(page, "New tab");
+    const int index = m_tabs->addTab(page, privateMode ? "◉ Private" : "New tab");
     m_tabs->setCurrentIndex(index);
     if (url.scheme() == "arcane") {
         view->setHtml(newTabHtml(m_darkTheme), QUrl("arcane://newtab"));
