@@ -54,6 +54,9 @@ private:
     void showHistoryManager();
     void showDownloadsManager();
     void importBookmarksHtml();
+    void importBrowserData();
+    void manageWorkspaces();
+    void manageSitePermissions();
     void showFirstRunTutorial();
     void switchWorkspace(const QString &name);
     void createWorkspace();
