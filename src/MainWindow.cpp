@@ -10,6 +10,7 @@
 #include <QPropertyAnimation>
 #include <QPushButton>
 #include <QShortcut>
+#include <QStatusBar>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QToolButton>
@@ -245,9 +246,10 @@ void MainWindow::applyMemoryPolicy()
         const auto views = tab->findChildren<QWebEngineView *>();
         for (QWebEngineView *view : views) {
             if (!view || !view->page()) continue;
-            const bool visibleTab = (i == m_tabs->currentIndex());
-            const bool visiblePane = view->isVisible();
-            const auto target = (visibleTab && visiblePane)
+            // Keep every pane in the selected tab active (including both Split
+            // View panes). Freeze only pages belonging to background tabs.
+            const bool selectedTab = (i == m_tabs->currentIndex());
+            const auto target = selectedTab
                 ? QWebEnginePage::LifecycleState::Active
                 : QWebEnginePage::LifecycleState::Frozen;
             if (view->page()->lifecycleState() != target)
