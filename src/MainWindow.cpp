@@ -1323,6 +1323,28 @@ void MainWindow::handleDownload(QWebEngineDownloadRequest *download, bool privat
                 statusBar()->showMessage("Download interrupted", 5000);
             }
         });
+    m_activeDownloads.append(QPointer<QWebEngineDownloadRequest>(download));
+    connect(download, &QWebEngineDownloadRequest::stateChanged, this,
+        [this, download, target, privateMode](QWebEngineDownloadRequest::DownloadState state) {
+            if (state == QWebEngineDownloadRequest::DownloadCompleted ||
+                state == QWebEngineDownloadRequest::DownloadInterrupted) {
+                for (int i = m_activeDownloads.size() - 1; i >= 0; --i)
+                    if (m_activeDownloads[i].isNull() || m_activeDownloads[i] == download)
+                        m_activeDownloads.removeAt(i);
+            }
+            if (state == QWebEngineDownloadRequest::DownloadCompleted) {
+                if (!privateMode) {
+                    QSettings settings;
+                    QVariantList items = settings.value("browser/downloads").toList();
+                    items.prepend(QVariantMap{{"path", target}, {"date", QDateTime::currentDateTime().toString(Qt::ISODate)}});
+                    while (items.size() > 300) items.removeLast();
+                    settings.setValue("browser/downloads", items);
+                }
+                statusBar()->showMessage("Download completed: " + QFileInfo(target).fileName(), 5000);
+            } else if (state == QWebEngineDownloadRequest::DownloadInterrupted) {
+                statusBar()->showMessage("Download interrupted", 5000);
+            }
+        });
     download->accept();
 }
 
@@ -1332,34 +1354,61 @@ void MainWindow::showDownloadsManager()
     QVariantList items = settings.value("browser/downloads").toList();
     QDialog dialog(this);
     dialog.setWindowTitle("ARCANE Downloads");
-    dialog.resize(680, 420);
+    dialog.resize(760, 480);
     auto *layout = new QVBoxLayout(&dialog);
     auto *list = new QListWidget(&dialog);
     auto *buttons = new QHBoxLayout;
     auto *open = new QPushButton("Open file", &dialog);
+    auto *cancel = new QPushButton("Cancel active download", &dialog);
     auto *remove = new QPushButton("Remove from list", &dialog);
-    buttons->addWidget(open); buttons->addWidget(remove);
+    buttons->addWidget(open); buttons->addWidget(cancel); buttons->addWidget(remove);
     layout->addWidget(list, 1); layout->addLayout(buttons);
     auto refresh = [&] {
         list->clear();
-        for (const QVariant &v : items) {
-            const QString path = v.toMap().value("path").toString();
-            list->addItem(QFileInfo(path).fileName() + "  —  " + path);
+        for (int i = 0; i < m_activeDownloads.size(); ++i) {
+            const auto download = m_activeDownloads[i];
+            if (!download) continue;
+            auto *row = new QListWidgetItem("Downloading  ·  " + download->suggestedFileName());
+            row->setData(Qt::UserRole, "active");
+            row->setData(Qt::UserRole + 1, i);
+            list->addItem(row);
+        }
+        for (int i = 0; i < items.size(); ++i) {
+            const QString path = items[i].toMap().value("path").toString();
+            auto *row = new QListWidgetItem(QFileInfo(path).fileName() + "  —  " + path);
+            row->setData(Qt::UserRole, "completed");
+            row->setData(Qt::UserRole + 1, i);
+            list->addItem(row);
         }
     };
     refresh();
     auto openSelected = [&] {
-        const int row = list->currentRow();
+        if (!list->currentItem() || list->currentItem()->data(Qt::UserRole).toString() != "completed") return;
+        const int row = list->currentItem()->data(Qt::UserRole + 1).toInt();
         if (row >= 0 && row < items.size())
             QDesktopServices::openUrl(QUrl::fromLocalFile(items[row].toMap().value("path").toString()));
     };
     connect(open, &QPushButton::clicked, &dialog, openSelected);
     connect(list, &QListWidget::itemDoubleClicked, &dialog, [openSelected](QListWidgetItem *) { openSelected(); });
-    connect(remove, &QPushButton::clicked, &dialog, [&] {
-        const int row = list->currentRow();
-        if (row < 0 || row >= items.size()) return;
-        items.removeAt(row); settings.setValue("browser/downloads", items); refresh();
+    connect(cancel, &QPushButton::clicked, &dialog, [&] {
+        if (!list->currentItem() || list->currentItem()->data(Qt::UserRole).toString() != "active") return;
+        const int row = list->currentItem()->data(Qt::UserRole + 1).toInt();
+        if (row < 0 || row >= m_activeDownloads.size() || !m_activeDownloads[row]) return;
+        m_activeDownloads[row]->cancel();
+        refresh();
     });
+    connect(remove, &QPushButton::clicked, &dialog, [&] {
+        if (!list->currentItem() || list->currentItem()->data(Qt::UserRole).toString() != "completed") return;
+        const int row = list->currentItem()->data(Qt::UserRole + 1).toInt();
+        if (row < 0 || row >= items.size()) return;
+        items.removeAt(row);
+        settings.setValue("browser/downloads", items);
+        refresh();
+    });
+    auto *refreshTimer = new QTimer(&dialog);
+    refreshTimer->setInterval(1000);
+    connect(refreshTimer, &QTimer::timeout, &dialog, refresh);
+    refreshTimer->start();
     dialog.exec();
 }
 
