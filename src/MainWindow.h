@@ -2,6 +2,8 @@
 
 #include <QMainWindow>
 #include <QUrl>
+#include <QPair>
+#include <QVector>
 
 class QLineEdit;
 class QTabWidget;
@@ -23,9 +25,12 @@ private:
     QLineEdit *m_address = nullptr;
     QToolButton *m_themeButton = nullptr;
     bool m_darkTheme = true;
+    QVector<QPair<QUrl, QString>> m_closedTabs;
 
     void buildInterface();
     void addTab(const QUrl &url = QUrl("arcane://newtab"));
+    void closeCurrentTab();
+    void reopenLastClosedTab();
     void navigateCurrentTab();
     void updateAddressBar();
     void setTheme(bool dark);
