@@ -1,48 +1,50 @@
 # ARCANE
 
-**ARCANE** is a Windows-first desktop web browser designed around a calm, customizable workspace and user-controlled browsing.
+**ARCANE** is a Windows-first desktop browser prototype built with C++ and Qt WebEngine. Its interface takes broad interaction inspiration from vertical-workspace browsers while retaining an original ARCANE identity.
 
-The project combines an Arc-inspired interface with the Chromium web platform, built-in privacy protections, integrated notes, and a guided migration experience.
+> **Status: active prototype — not production-ready.** Feature code is being added in stages and must pass the Windows CI build and manual testing before release.
 
- > Project status: early prototype. The current build has a working Qt WebEngine shell, tabs, navigation, Split View, themes, and keyboard shortcuts. The broader product features below remain in development.
+## Implemented in the current source
 
-## Product principles
+- Chromium-based page rendering, tabs, navigation, Google address-bar search, and keyboard shortcuts.
+- Side-by-side Split View with independent panes.
+- Dark, light, and system appearance modes.
+- Private tabs using a separate off-the-record WebEngine profile. Private browsing history, recently closed tabs, bookmark URLs, and download-list entries are not persisted; the temporary profile is cleared when its last private tab closes.
+- A starter native request-blocking list applied to regular and private profiles. This is **not yet a complete EasyList/AdGuard-class blocker**.
+- Website permission prompts for camera, microphone, location, notifications, and screen sharing.
+- Local notes manager with create, edit, and delete.
+- Persistent bookmarks and browsing history.
+- Download destination prompts and a local download list.
+- Persistent workspaces with workspace-scoped tabs.
+- First-run feature tour.
+- HTML bookmark-file import.
 
-- **User control:** settings, data, and browsing preferences stay under the user's control.
-- **Privacy by default:** built-in content blocking applies to regular and private windows.
-- **Useful integration:** notes, workspaces, bookmarks, and browsing belong in one coherent interface.
-- **Transparent behavior:** imports and permissions are explicit; no silent collection or transfer of sensitive data.
-- **Practical foundations:** use established browser components rather than attempting to write a browser engine from scratch.
+## Still required before a full release
 
-## Planned experience
+- Full ad/tracker filter-list support, update and exception controls.
+- Full browser migration from Chrome, Edge, Firefox, Brave, and Opera, including category previews and supported history/settings import.
+- A complete site-permission center with per-site review and revocation.
+- Notes autosave, folders, search, pinning, and website association.
+- Workspace rename/delete, pinned tabs, and richer tab organization.
+- More extensive WebRTC compatibility testing across calling websites; support depends on each website's own web client.
+- Security review, automated regression tests, crash handling, accessibility review, and performance measurements.
+- A verified Windows installer build. The installer workflow exists, but no installer should be considered ready until CI succeeds and the artifact is checked.
 
-- Arc-inspired vertical tabs, pinned tabs, workspaces, and a compact address/search bar.
-- Chromium-based page rendering.
-- Google as the initial default search engine, configurable later.
-- Native network-level ad and tracker blocking in regular and private sessions.
-- Built-in notes with folders, autosave, search, pinning, and optional website association.
-- Bookmarks, history, downloads, and site-permission controls.
-- Customizable new-tab/home workspace and dark, light, and system themes.
-- First-launch interactive tutorial.
-- Browser-data import from supported browsers, with category-by-category user consent.
+## Technology
 
-## Planned technology
-
-- **Language:** C++
+- **Language:** C++20
+- **UI:** Qt 6 Widgets
 - **Browser engine:** Qt WebEngine (Chromium-based)
-- **Desktop UI:** Qt 6
-- **Local persistence:** SQLite
-- **Initial target:** Windows 10/11 (64-bit)
+- **Persistence:** QSettings-backed local application data in this prototype
+- **Initial target:** Windows 10/11, 64-bit
 
-Exact dependency versions and build requirements will be pinned during the engineering setup.
+## Build and packaging
+
+The GitHub Actions workflow builds ARCANE on Windows and packages a per-user installer with Inno Setup. The installer is not code-signed yet. A successful build and artifact upload are required before installation is recommended.
 
 ## Documentation
 
 - [Product and development specification](docs/PRODUCT_SPEC.md)
-
-## Development status
-
-The repository contains an early browser prototype and a Windows installer workflow. The installer is not considered ready until the Windows build and artifact upload succeed. Private browsing, content blocking, notes, bookmarks, history, downloads, workspaces, onboarding, browser import, and a complete permission center are still planned.
 
 ## License
 
