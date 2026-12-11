@@ -160,7 +160,7 @@ void applySecureWebSettings(QWebEngineView *view)
     settings->setAttribute(QWebEngineSettings::NavigateOnDropEnabled, false);
 }
 
-QString newTabHtml(bool dark)
+QString newTabHtml(bool dark, const QString &searchEngine)
 {
     const QString background = dark ? "#111318" : "#f5f6f8";
     const QString foreground = dark ? "#f2f3f5" : "#20232a";
@@ -184,9 +184,9 @@ main{width:min(760px,88vw);margin-top:-7vh}.mark{font-size:13px;letter-spacing:.
 h1{font-size:42px;letter-spacing:-.055em;margin:15px 0 8px;font-weight:650}
 p{color:%3;margin:0 0 30px}.hint{font-size:12px;margin-top:24px}
 .links{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}.shortcut{display:inline-block;padding:12px 16px;border:1px solid %4;border-radius:12px;color:%2;text-decoration:none;background:%5}.shortcut:hover{filter:brightness(1.1)}
-</style></head><body><main><div class="mark">A R C A N E</div><h1>A quieter way to browse.</h1><p>Your space on the web starts here.</p><div class="links">%6</div><div class="hint">Search with Google from the address bar · Ctrl + L</div></main></body></html>
+</style></head><body><main><div class="mark">A R C A N E</div><h1>A quieter way to browse.</h1><p>Your space on the web starts here.</p><div class="links">%6</div><div class="hint">Search with %7 from the address bar · Ctrl + L</div></main></body></html>
 )").arg(background, foreground, muted, dark ? "#303540" : "#dfe2e8",
-       dark ? "#20232b" : "#ffffff", shortcuts);
+       dark ? "#20232b" : "#ffffff", shortcuts, searchEngine.toHtmlEscaped());
 }
 }
 
@@ -199,6 +199,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     m_darkTheme = m_themeMode == "System"
         ? QApplication::palette().color(QPalette::Window).lightness() < 128
         : m_themeMode != "Light";
+    m_searchEngine = appearanceSettings.value("browser/searchEngine", "Google").toString();
     m_networkManager = new QNetworkAccessManager(this);
     const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     const QString profilePath = QDir(appData).filePath("BrowserProfile");
@@ -312,6 +313,10 @@ void MainWindow::buildInterface()
     homeSettings->setObjectName("navItem");
     side->addWidget(homeSettings);
     connect(homeSettings, &QPushButton::clicked, this, &MainWindow::customizeHomePage);
+    auto *browserSettings = new QPushButton("⚙   Browser settings", m_sidebar);
+    browserSettings->setObjectName("navItem");
+    side->addWidget(browserSettings);
+    connect(browserSettings, &QPushButton::clicked, this, &MainWindow::manageBrowserSettings);
     auto *privacy = new QPushButton("⚑   Privacy settings", m_sidebar);
     privacy->setObjectName("navItem");
     side->addWidget(privacy);
@@ -911,7 +916,7 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
     m_tabs->tabBar()->setTabVisible(index, true);
     m_tabs->setCurrentIndex(index);
     if (url.scheme() == "arcane") {
-        view->setHtml(newTabHtml(m_darkTheme), QUrl("arcane://newtab"));
+        view->setHtml(newTabHtml(m_darkTheme, m_searchEngine), QUrl("arcane://newtab"));
     } else {
         view->setUrl(url);
     }
@@ -934,9 +939,14 @@ QUrl MainWindow::resolveInput(const QString &input) const
     const QString value = input.trimmed();
     if (value.isEmpty()) return QUrl("arcane://newtab");
     const QUrl candidate = QUrl::fromUserInput(value);
-    if (value.contains('.') && !value.contains(' ') && candidate.isValid())
+    if ((value.contains('.') || value.startsWith("http://") || value.startsWith("https://")) &&
+        !value.contains(' ') && candidate.isValid())
         return candidate;
-    QUrl search("https://www.google.com/search");
+    QString endpoint = "https://www.google.com/search";
+    if (m_searchEngine == "Bing") endpoint = "https://www.bing.com/search";
+    else if (m_searchEngine == "DuckDuckGo") endpoint = "https://duckduckgo.com/";
+    else if (m_searchEngine == "Brave Search") endpoint = "https://search.brave.com/search";
+    QUrl search(endpoint);
     QUrlQuery query;
     query.addQueryItem("q", value);
     search.setQuery(query);
@@ -1916,6 +1926,42 @@ void MainWindow::customizeHomePage()
     for (QWebEngineView *view : findChildren<QWebEngineView *>())
         if (view && view->url().scheme() == "arcane")
             view->setHtml(newTabHtml(m_darkTheme), QUrl("arcane://newtab"));
+}
+
+
+void MainWindow::manageBrowserSettings()
+{
+    QSettings settings;
+    QDialog dialog(this);
+    dialog.setWindowTitle("ARCANE Browser settings");
+    dialog.resize(480, 260);
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *engine = new QComboBox(&dialog);
+    engine->addItems({"Google", "Bing", "DuckDuckGo", "Brave Search"});
+    engine->setCurrentText(m_searchEngine);
+    auto *appearance = new QComboBox(&dialog);
+    appearance->addItems({"Dark", "Light", "System"});
+    appearance->setCurrentText(m_themeMode);
+    auto *form = new QFormLayout;
+    form->addRow("Default search engine", engine);
+    form->addRow("Appearance", appearance);
+    layout->addLayout(form);
+    auto *hint = new QLabel("Search terms typed into the address bar use the selected provider. Website addresses still open directly.", &dialog);
+    hint->setWordWrap(true);
+    layout->addWidget(hint);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+        m_searchEngine = engine->currentText();
+        settings.setValue("browser/searchEngine", m_searchEngine);
+        setThemeMode(appearance->currentText());
+        for (QWebEngineView *view : findChildren<QWebEngineView *>())
+            if (view && view->url().scheme() == "arcane")
+                view->setHtml(newTabHtml(m_darkTheme, m_searchEngine), QUrl("arcane://newtab"));
+        dialog.accept();
+    });
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    dialog.exec();
 }
 
 void MainWindow::showPrivacySettings()
