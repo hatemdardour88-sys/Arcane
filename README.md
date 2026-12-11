@@ -1,49 +1,50 @@
 # ARCANE
 
-**ARCANE** is a Windows-first desktop browser prototype built with C++ and Qt WebEngine. Its interface takes broad interaction inspiration from vertical-workspace browsers while retaining an original ARCANE identity.
+**ARCANE** is a Windows-first desktop browser prototype written in C++ and built with Qt WebEngine. It uses an original visual identity with broad inspiration from vertical-workspace browsers.
 
-> **Status: active prototype — not production-ready.** Feature code is being added in stages and must pass the Windows CI build and manual testing before release.
+> **Status: active prototype, not production-ready.** The code now contains substantially more than the initial browser shell, but the latest combined changes still require a successful Windows CI build and manual runtime testing before a release candidate.
 
 ## Implemented in the current source
 
-- Chromium-based page rendering, tabs, navigation, Google address-bar search, and keyboard shortcuts.
-- Side-by-side Split View with independent panes.
-- Dark, light, and system appearance modes.
-- Private tabs using a separate off-the-record WebEngine profile. Private browsing history, recently closed tabs, bookmark URLs, and download-list entries are not persisted; the temporary profile is cleared when its last private tab closes.
-- Native domain-based request blocking in regular and private profiles, with EasyList/EasyPrivacy update and local cache. Advanced cosmetic and full ABP syntax are not supported; this is **not a complete EasyList/AdGuard-class blocker**.
-- Website permission prompts, origin-scoped saved decisions, and a permission review/revocation center. Private-mode decisions remain session-only.
-- Notes with autosave, folders, search, pinning, and website association.
-- Bookmarks with folders, search, add/remove, and HTML import.
-- Searchable browsing history with individual and full deletion.
-- Download destination prompts, active-download cancellation, and a local download list.
-- Workspaces with create, rename, delete, and workspace-scoped tabs.
-- First-run feature tour with replay.
-- Browser-data import for bookmarks/history from supported Chrome, Edge, Brave, Opera, and Firefox profiles. Passwords, cookies, and active sessions are not imported.
-- Customizable new-tab shortcuts and regular-session restoration, including Split View panes.
+- Qt WebEngine page rendering, tabs, navigation, Google/Bing/DuckDuckGo/Brave Search address-bar providers, and keyboard shortcuts.
+- Separate **disk-backed regular profile** and **off-the-record private profile**. Normal cookies/cache/site storage persist; private data is isolated and discarded when the last private tab closes.
+- Split View with independent pages, plus tab context actions for pinning, duplicating, and closing other tabs within the current workspace.
+- Persistent workspaces with create, rename, delete, and workspace-scoped tabs.
+- Dark, Light, and System appearance modes, plus customizable new-tab shortcuts.
+- Native request blocking in regular and private profiles. EasyList and EasyPrivacy are fetched/cached, but the current parser supports only a domain-rule subset; this is **not a full uBlock Origin / AdGuard-class engine**.
+- Origin-scoped website permission prompts for camera, microphone, location, notifications, and screen sharing; saved regular-profile choices can be reviewed and revoked. Private-session choices are not persisted.
+- First-run tutorial, replayable from the sidebar.
+- Notes with autosave, folders, search, pinning, and optional website association.
+- Bookmarks with folders and search; browsing history with search and individual/full deletion.
+- Download destination selection, active-download cancellation, and a completed-download list.
+- Browser-data import for bookmarks/history from supported Chrome, Edge, Brave, Opera, and Firefox profiles, plus HTML bookmarks. A recognized default search provider can also be imported. Passwords, payment data, cookies, extensions, and active sessions are not copied.
+- Regular-session tab/workspace restoration; private tabs are excluded.
+- WebRTC foundations: user-mediated camera/microphone permissions, a screen/window source picker, fullscreen approval, and user-initiated new-window handling.
 
 ## Still required before a full release
 
-- A maintained, fully compatible content-blocking engine with complete ABP syntax, cosmetic filtering, and per-site exceptions.
-- Import preview, broader settings migration, and additional browser-profile compatibility testing.
-- More extensive WebRTC compatibility testing across calling websites and devices; support depends on each website's own web client.
-- Security review, automated regression tests, crash handling, accessibility review, and performance measurements.
-- A verified Windows installer build. The installer workflow exists, but no installer should be considered ready until CI succeeds and the artifact is checked.
+- Full content-blocking syntax, cosmetic filters, proper allowlisting, and robust filter-list exception management.
+- Broader import compatibility, preview, settings migration, and additional profile-format testing.
+- Device-selection controls and real-world testing of calling sites such as Zoom, WhatsApp Web, and Instagram where their web clients enable calling. Compatibility depends on each service.
+- Automated regression/security tests, real-device QA, crash handling, accessibility checks, and RAM/startup measurements.
+- Secure update/signing infrastructure and a verified release installer. Current Inno Setup output is unsigned; SmartScreen may warn.
 
 ## Technology
 
 - **Language:** C++20
 - **UI:** Qt 6 Widgets
 - **Browser engine:** Qt WebEngine (Chromium-based)
-- **Persistence:** QSettings-backed local application data in this prototype
+- **Local application data:** QSettings and a disk-backed Qt WebEngine profile
 - **Initial target:** Windows 10/11, 64-bit
 
 ## Build and packaging
 
-The GitHub Actions workflow builds ARCANE on Windows and packages a per-user installer with Inno Setup. The installer is not code-signed yet. A successful build and artifact upload are required before installation is recommended.
+GitHub Actions builds ARCANE on Windows and packages a per-user installer with Inno Setup. Do not treat an artifact from an older commit as a current release: use only the installer artifact associated with the latest successful workflow run.
 
 ## Documentation
 
 - [Product and development specification](docs/PRODUCT_SPEC.md)
+- [Windows manual QA checklist](docs/QA_CHECKLIST.md)
 
 ## License
 
