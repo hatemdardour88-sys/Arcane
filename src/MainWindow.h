@@ -81,7 +81,7 @@ private:
     void manageBrowserSettings();
     void customizeHomePage();
     void loadFilterLists();
-    void showFirstRunTutorial();
+    void showFirstRunTutorial(bool force = false);
     void switchWorkspace(const QString &name);
     void createWorkspace();
     void handleDownload(QWebEngineDownloadRequest *download, bool privateMode = false);
