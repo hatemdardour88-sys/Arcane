@@ -91,7 +91,7 @@ public:
         QSet<QString> blocked;
         QSet<QString> allowed;
         const QStringList lines = contents.split('\n');
-        const QRegularExpression domainRule(R"(^@@?\|\|([^/^$*]+))");
+        const QRegularExpression domainRule(R"(^(?:@@)?\|\|([^/^$*]+))");
         for (QString line : lines) {
             line = line.trimmed();
             if (line.isEmpty() || line.startsWith('!') || line.startsWith('[') ||
@@ -1369,6 +1369,106 @@ void MainWindow::switchWorkspace(const QString &name)
 }
 
 
+
+
+void MainWindow::loadFilterLists()
+{
+    const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    const QString filterDir = QDir(dataDir).filePath("filters");
+    QDir().mkpath(filterDir);
+    const QString cachePath = QDir(filterDir).filePath("domain-filter-lists.txt");
+    QFile cache(cachePath);
+    if (cache.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        m_filterCache = QString::fromUtf8(cache.readAll());
+        cache.close();
+        m_requestBlocker->addFilterList(m_filterCache);
+    }
+
+    QSettings settings;
+    const QDateTime lastUpdate = settings.value("privacy/filterListsUpdated").toDateTime();
+    if (lastUpdate.isValid() && lastUpdate.daysTo(QDateTime::currentDateTimeUtc()) < 7)
+        return;
+
+    const QStringList urls = {
+        "https://easylist.to/easylist/easylist.txt",
+        "https://easylist.to/easylist/easyprivacy.txt"
+    };
+    m_pendingFilterReplies = urls.size();
+    for (const QString &url : urls) {
+        QNetworkRequest request(QUrl(url));
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+            QNetworkRequest::NoLessSafeRedirectPolicy);
+        request.setTransferTimeout(20000);
+        QNetworkReply *reply = m_networkManager->get(request);
+        connect(reply, &QNetworkReply::finished, this, [this, reply, cachePath] {
+            if (reply->error() == QNetworkReply::NoError) {
+                const QByteArray bytes = reply->readAll();
+                if (!bytes.isEmpty()) {
+                    m_filterCache += QString::fromUtf8(bytes) + "\n";
+                    m_requestBlocker->addFilterList(QString::fromUtf8(bytes));
+                }
+            } else {
+                statusBar()->showMessage("A filter list could not be updated; cached rules remain active.", 5000);
+            }
+            reply->deleteLater();
+            --m_pendingFilterReplies;
+            if (m_pendingFilterReplies <= 0 && !m_filterCache.isEmpty()) {
+                QFile output(cachePath);
+                if (output.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
+                    output.write(m_filterCache.toUtf8());
+                    output.close();
+                    QSettings settings;
+                    settings.setValue("privacy/filterListsUpdated", QDateTime::currentDateTimeUtc());
+                    statusBar()->showMessage("Privacy filter lists updated.", 3500);
+                }
+            }
+        });
+    }
+}
+
+void MainWindow::showPrivacySettings()
+{
+    QSettings settings;
+    QDialog dialog(this);
+    dialog.setWindowTitle("ARCANE Privacy");
+    dialog.resize(560, 330);
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *blocking = new QCheckBox("Block known advertising and tracking domains", &dialog);
+    blocking->setChecked(settings.value("privacy/adBlockingEnabled", true).toBool());
+    auto *detail = new QLabel(
+        "ARCANE loads EasyList and EasyPrivacy domain rules over HTTPS and caches them locally. "
+        "The current engine supports domain-based blocking rules; cosmetic page filters and every "
+        "advanced filter syntax are not supported yet. Filter-list hosts will see a request when lists update.",
+        &dialog);
+    detail->setWordWrap(true);
+    auto *status = new QLabel(&dialog);
+    const QDateTime updated = settings.value("privacy/filterListsUpdated").toDateTime();
+    status->setText(updated.isValid()
+        ? "Last filter update: " + updated.toLocalTime().toString(Qt::LocalDateTime)
+        : "Filter lists have not completed their first update yet.");
+    auto *update = new QPushButton("Update filter lists now", &dialog);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
+    layout->addWidget(blocking);
+    layout->addWidget(detail);
+    layout->addWidget(status);
+    layout->addWidget(update);
+    layout->addStretch();
+    layout->addWidget(buttons);
+    connect(blocking, &QCheckBox::toggled, &dialog, [this](bool enabled) {
+        QSettings s;
+        s.setValue("privacy/adBlockingEnabled", enabled);
+        if (m_requestBlocker) m_requestBlocker->setEnabled(enabled);
+    });
+    connect(update, &QPushButton::clicked, &dialog, [this, status] {
+        QSettings s;
+        s.remove("privacy/filterListsUpdated");
+        m_filterCache.clear();
+        loadFilterLists();
+        status->setText("Filter lists update requested. The cached rules remain available until new lists arrive.");
+    });
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::accept);
+    dialog.exec();
+}
 
 void MainWindow::manageSitePermissions()
 {
