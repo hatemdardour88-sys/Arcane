@@ -29,6 +29,7 @@
 #include <QWebEngineUrlRequestInterceptor>
 #include <QWebEngineUrlRequestInfo>
 #include <QMessageBox>
+#include <QMenu>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QListWidget>
@@ -350,6 +351,64 @@ void MainWindow::buildInterface()
     m_tabs->setMovable(true);
     m_tabs->setTabsClosable(true);
     m_tabs->tabBar()->setExpanding(false);
+    m_tabs->tabBar()->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_tabs->tabBar(), &QWidget::customContextMenuRequested, this, [this](const QPoint &position) {
+        QTabBar *bar = m_tabs->tabBar();
+        const int index = bar->tabAt(position);
+        if (index < 0) return;
+        QWidget *page = m_tabs->widget(index);
+        if (!page) return;
+        QMenu menu(this);
+        QAction *pinAction = menu.addAction(page->property("pinned").toBool() ? "Unpin tab" : "Pin tab");
+        QAction *duplicateAction = menu.addAction("Duplicate tab");
+        QAction *closeOthersAction = menu.addAction("Close other tabs");
+        QAction *chosen = menu.exec(bar->mapToGlobal(position));
+        if (chosen == pinAction) {
+            const bool pinned = !page->property("pinned").toBool();
+            page->setProperty("pinned", pinned);
+            const auto views = page->findChildren<QWebEngineView *>();
+            const QString title = page->property("tabTitle").toString().isEmpty()
+                ? QString("New tab") : page->property("tabTitle").toString();
+            const QString prefix = (pinned ? "◆ " : "") +
+                (page->property("privateMode").toBool() ? QString("◉ ") : QString());
+            m_tabs->setTabText(index, prefix + title);
+            if (pinned) {
+                int target = 0;
+                while (target < m_tabs->count() && m_tabs->widget(target)->property("pinned").toBool()) ++target;
+                bar->moveTab(index, target > index ? target - 1 : target);
+            } else {
+                int target = 0;
+                while (target < m_tabs->count() && m_tabs->widget(target)->property("pinned").toBool()) ++target;
+                bar->moveTab(index, target > index ? target - 1 : target);
+            }
+        } else if (chosen == duplicateAction) {
+            const auto views = page->findChildren<QWebEngineView *>();
+            if (!views.isEmpty()) {
+                const QString workspace = page->property("workspace").toString();
+                const bool privateMode = page->property("privateMode").toBool();
+                const QUrl url = views.first()->url();
+                const QString previous = m_currentWorkspace;
+                m_currentWorkspace = workspace.isEmpty() ? previous : workspace;
+                addTab(url, privateMode);
+                m_currentWorkspace = previous;
+            }
+        } else if (chosen == closeOthersAction) {
+            for (int i = m_tabs->count() - 1; i >= 0; --i)
+                if (i != index) {
+                    QWidget *other = m_tabs->widget(i);
+                    const auto views = other ? other->findChildren<QWebEngineView *>() : QList<QWebEngineView *>();
+                    if (views.isEmpty()) continue;
+                    if (!other->property("privateMode").toBool()) {
+                        m_closedTabs.prepend(qMakePair(views.first()->url(), m_tabs->tabText(i)));
+                        if (m_closedTabs.size() > 10) m_closedTabs.removeLast();
+                    }
+                    m_tabs->removeTab(i);
+                    if (other) other->deleteLater();
+                }
+            cleanupPrivateSession();
+            applyMemoryPolicy();
+        }
+    });
     connect(m_tabs, &QTabWidget::tabCloseRequested, this, [this](int index) {
         QWidget *page = m_tabs->widget(index);
         const auto views = page ? page->findChildren<QWebEngineView *>() : QList<QWebEngineView *>();
@@ -441,7 +500,8 @@ void MainWindow::saveSession()
         if (!url.isValid() || url.scheme() == "arcane") continue;
         session.append(QVariantMap{
             {"url", url.toString()},
-            {"workspace", tab->property("workspace").toString()}
+            {"workspace", tab->property("workspace").toString()},
+            {"pinned", tab->property("pinned").toBool()}
         });
     }
     QSettings settings;
@@ -470,6 +530,14 @@ bool MainWindow::restoreSession()
             }
         }
         addTab(url);
+        if (tab.value("pinned").toBool()) {
+            QWidget *restored = m_tabs->currentWidget();
+            if (restored) {
+                restored->setProperty("pinned", true);
+                m_tabs->setTabText(m_tabs->currentIndex(), "◆ " + m_tabs->tabText(m_tabs->currentIndex()));
+                m_tabs->tabBar()->moveTab(m_tabs->currentIndex(), 0);
+            }
+        }
     }
     m_currentWorkspace = restoreWorkspace;
     if (m_workspaceSelector->findText(restoreWorkspace) < 0)
@@ -634,6 +702,8 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
     pageLayout->setSpacing(0);
     page->setProperty("privateMode", privateMode);
     page->setProperty("workspace", m_currentWorkspace);
+    page->setProperty("tabTitle", "New tab");
+    page->setProperty("pinned", false);
     auto *view = new QWebEngineView(page);
     if (privateMode) {
         if (!m_privateProfile) {
@@ -689,7 +759,11 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
             recordHistory(view->url(), title, view->parentWidget()->property("privateMode").toBool());
         if (index >= 0) {
             const bool isPrivate = view->parentWidget()->property("privateMode").toBool();
-            m_tabs->setTabText(index, (isPrivate ? "◉ " : "") + (title.isEmpty() ? QString("New tab") : title.left(20)));
+            const QString tabTitle = title.isEmpty() ? QString("New tab") : title.left(20);
+            view->parentWidget()->setProperty("tabTitle", tabTitle);
+            const QString prefix = (view->parentWidget()->property("pinned").toBool() ? "◆ " : "") +
+                (isPrivate ? QString("◉ ") : QString());
+            m_tabs->setTabText(index, prefix + tabTitle);
         }
     });
     connect(view, &QWebEngineView::urlChanged, this, [this, view](const QUrl &url) {
