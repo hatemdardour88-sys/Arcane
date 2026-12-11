@@ -29,7 +29,7 @@ The project combines an Arc-inspired interface with the Chromium web platform, b
 ## Planned technology
 
 - **Language:** C++
-- **Browser engine:** Chromium Embedded Framework (CEF)
+- **Browser engine:** Qt WebEngine (Chromium-based)
 - **Desktop UI:** Qt 6
 - **Local persistence:** SQLite
 - **Initial target:** Windows 10/11 (64-bit)
