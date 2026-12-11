@@ -30,6 +30,13 @@ ARCANE may take broad interaction inspiration from Arc-style browsers, but must 
 - Smooth but restrained transitions; reduced-motion preference respected.
 - Split View: show two independently navigable webpages side by side inside one tab, with a clear divider, equal initial sizing, focus-aware navigation controls, and an animated open/close transition.
 - Split View can be toggled from the browser chrome and a keyboard shortcut; closing the split restores the remaining primary page without losing its navigation state.
+
+### Performance and memory discipline
+- Keep the native shell lightweight; avoid background polling except for low-frequency tab lifecycle maintenance.
+- Use Qt WebEngine page lifecycle states to freeze inactive tabs and reactivate visible tabs, including both panes of the active Split View.
+- Never discard a tab automatically in the initial release; preserve page state and avoid surprising reloads. Add explicit, user-configurable memory-saving discard only after measurement and testing.
+- Avoid unnecessary animations, duplicate web views, and persistent background services. Keep transitions short, eased, and interruptible.
+- Measure startup time, idle memory, memory with multiple tabs, and recovery when returning to frozen tabs on representative Windows hardware.
 - Match the interaction quality and visual rhythm of Arc-style browsing—subtle easing, compact controls, clear hierarchy, quiet surfaces, and consistent hover/focus states—while keeping ARCANE's own assets and identity.
 
 ### 2.3 Search
