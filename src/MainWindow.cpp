@@ -483,7 +483,7 @@ void MainWindow::toggleSplitView()
     }
     applySecureWebSettings(secondary);
     connect(secondary->page(), &QWebEnginePage::featurePermissionRequested, this,
-        [this, webPage = secondary->page()](const QUrl &origin, QWebEnginePage::Feature feature) {
+        [this, page, webPage = secondary->page()](const QUrl &origin, QWebEnginePage::Feature feature) {
             QString featureName = "this capability";
             switch (feature) {
             case QWebEnginePage::Geolocation: featureName = "your location"; break;
@@ -498,8 +498,9 @@ void MainWindow::toggleSplitView()
             QSettings permissionSettings;
             const QString decisionKey = "sitePermissions/" + origin.host().toLower() +
                 "/" + QString::number(static_cast<int>(feature));
+            const bool privateMode = page->property("privateMode").toBool();
             bool granted = false;
-            if (permissionSettings.contains(decisionKey)) {
+            if (!privateMode && permissionSettings.contains(decisionKey)) {
                 granted = permissionSettings.value(decisionKey).toBool();
             } else {
                 QMessageBox prompt(QMessageBox::Question, "Website permission",
@@ -509,7 +510,7 @@ void MainWindow::toggleSplitView()
                 prompt.addButton("Block", QMessageBox::RejectRole);
                 prompt.exec();
                 granted = prompt.clickedButton() == allow;
-                permissionSettings.setValue(decisionKey, granted);
+                if (!privateMode) permissionSettings.setValue(decisionKey, granted);
             }
             if (granted && (feature == QWebEnginePage::MediaAudioCapture ||
                 feature == QWebEnginePage::MediaVideoCapture ||
@@ -582,8 +583,9 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
             QSettings permissionSettings;
             const QString decisionKey = "sitePermissions/" + origin.host().toLower() +
                 "/" + QString::number(static_cast<int>(feature));
+            const bool privateMode = page->property("privateMode").toBool();
             bool granted = false;
-            if (permissionSettings.contains(decisionKey)) {
+            if (!privateMode && permissionSettings.contains(decisionKey)) {
                 granted = permissionSettings.value(decisionKey).toBool();
             } else {
                 QMessageBox prompt(QMessageBox::Question, "Website permission",
@@ -593,7 +595,7 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
                 prompt.addButton("Block", QMessageBox::RejectRole);
                 prompt.exec();
                 granted = prompt.clickedButton() == allow;
-                permissionSettings.setValue(decisionKey, granted);
+                if (!privateMode) permissionSettings.setValue(decisionKey, granted);
             }
             if (granted && (feature == QWebEnginePage::MediaAudioCapture ||
                 feature == QWebEnginePage::MediaVideoCapture ||
