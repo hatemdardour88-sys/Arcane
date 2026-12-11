@@ -305,6 +305,10 @@ void MainWindow::buildInterface()
     privacy->setObjectName("navItem");
     side->addWidget(privacy);
     connect(privacy, &QPushButton::clicked, this, &MainWindow::showPrivacySettings);
+    auto *help = new QPushButton("?   Replay introduction", m_sidebar);
+    help->setObjectName("navItem");
+    side->addWidget(help);
+    connect(help, &QPushButton::clicked, this, [this] { showFirstRunTutorial(true); });
     side->addWidget(theme);
 
     auto *content = new QWidget(m_central);
@@ -502,15 +506,17 @@ void MainWindow::saveSession()
         if (views.isEmpty()) continue;
         const QUrl url = views.first()->url();
         if (!url.isValid() || url.scheme() == "arcane") continue;
+        const QString secondaryUrl = views.size() > 1 ? views.last()->url().toString() : QString();
         session.append(QVariantMap{
-            {"url", url.toString()},
+            {"url", url.toString()}, {"secondaryUrl", secondaryUrl},
             {"workspace", tab->property("workspace").toString()},
-            {"pinned", tab->property("pinned").toBool()}
+            {"pinned", tab->property("pinned").toBool()}, {"tabIndex", i}
         });
     }
     QSettings settings;
     settings.setValue("browser/sessionTabs", session);
     settings.setValue("browser/sessionWorkspace", m_currentWorkspace);
+    settings.setValue("browser/sessionActiveTab", m_tabs->currentIndex());
 }
 
 bool MainWindow::restoreSession()
@@ -534,6 +540,16 @@ bool MainWindow::restoreSession()
             }
         }
         addTab(url);
+        const QString secondaryUrl = tab.value("secondaryUrl").toString();
+        if (!secondaryUrl.isEmpty()) {
+            toggleSplitView();
+            const auto restoredViews = m_tabs->currentWidget()->findChildren<QWebEngineView *>();
+            if (restoredViews.size() > 1) {
+                const QUrl secondary(secondaryUrl);
+                if (secondary.isValid() && (secondary.scheme() == "http" || secondary.scheme() == "https"))
+                    restoredViews.last()->setUrl(secondary);
+            }
+        }
         if (tab.value("pinned").toBool()) {
             QWidget *restored = m_tabs->currentWidget();
             if (restored) {
@@ -548,6 +564,8 @@ bool MainWindow::restoreSession()
         m_workspaceSelector->addItem(restoreWorkspace);
     m_workspaceSelector->setCurrentText(restoreWorkspace);
     switchWorkspace(restoreWorkspace);
+    const int activeTab = settings.value("browser/sessionActiveTab", m_tabs->count() - 1).toInt();
+    if (activeTab >= 0 && activeTab < m_tabs->count()) m_tabs->setCurrentIndex(activeTab);
     return m_tabs->count() > 0;
 }
 
@@ -1693,16 +1711,16 @@ void MainWindow::importBrowserData()
     QMessageBox::information(this, "Browser import report", summary);
 }
 
-void MainWindow::showFirstRunTutorial()
+void MainWindow::showFirstRunTutorial(bool force)
 {
     QSettings settings;
-    if (settings.value("onboarding/completed", false).toBool()) return;
+    if (!force && settings.value("onboarding/completed", false).toBool()) return;
     const QStringList pages = {
         "Welcome to ARCANE. This short tour introduces the browser's main controls.",
         "Tabs and Split View: use Ctrl+T for a tab, Ctrl+Shift+N for a private tab, and Ctrl+Shift+S to split the current tab.",
         "Notes and bookmarks: save notes locally, bookmark pages, and reopen them from the sidebar.",
         "Privacy: private tabs use a separate temporary profile. Website access to sensitive capabilities requires your approval.",
-        "You can import bookmarks from an HTML export using Import bookmarks. More browser migration options are still being developed."
+        "Import bookmarks and browsing history from supported Chrome, Edge, Brave, Opera, and Firefox profiles. Passwords, cookies, and active sessions are deliberately not copied."
     };
     for (int i = 0; i < pages.size(); ++i) {
         QMessageBox box(this);
