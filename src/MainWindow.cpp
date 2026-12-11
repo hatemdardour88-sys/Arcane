@@ -17,6 +17,12 @@
 #include <QTabWidget>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <QNetworkAccessManager>
+#include <QNetworkRequest>
+#include <QNetworkReply>
+#include <QMutex>
+#include <QMutexLocker>
+#include <QSet>
 #include <QWebEnginePage>
 #include <QWebEngineProfile>
 #include <QWebEngineCookieStore>
@@ -57,31 +63,77 @@
 #include <QTimer>
 #include <QEasingCurve>
 
-namespace {
 class BasicRequestBlocker final : public QWebEngineUrlRequestInterceptor
 {
 public:
     explicit BasicRequestBlocker(QObject *parent = nullptr)
-        : QWebEngineUrlRequestInterceptor(parent) {}
-
-    void interceptRequest(QWebEngineUrlRequestInfo &info) override
+        : QWebEngineUrlRequestInterceptor(parent)
     {
-        static const QStringList blockedHosts = {
+        m_blockedHosts = {
             "doubleclick.net", "googlesyndication.com", "googleadservices.com",
             "googletagmanager.com", "google-analytics.com", "adservice.google.com",
             "ads.yahoo.com", "adnxs.com", "taboola.com", "outbrain.com",
-            "scorecardresearch.com", "hotjar.com", "segment.io"
+            "scorecardresearch.com", "hotjar.com", "segment.io",
+            "criteo.com", "criteo.net", "pubmatic.com", "openx.net",
+            "rubiconproject.com", "casalemedia.com", "amplitude.com",
+            "branch.io", "adjust.com", "appsflyer.com"
         };
-        const QString host = info.requestUrl().host().toLower();
-        for (const QString &domain : blockedHosts) {
-            if (host == domain || host.endsWith("." + domain)) {
-                info.block(true);
-                return;
-            }
-        }
     }
+
+    void setEnabled(bool enabled)
+    {
+        QMutexLocker lock(&m_mutex);
+        m_enabled = enabled;
+    }
+
+    void addFilterList(const QString &contents)
+    {
+        QSet<QString> blocked;
+        QSet<QString> allowed;
+        const QStringList lines = contents.split('\n');
+        const QRegularExpression domainRule(R"(^@@?\|\|([^/^$*]+))");
+        for (QString line : lines) {
+            line = line.trimmed();
+            if (line.isEmpty() || line.startsWith('!') || line.startsWith('[') ||
+                line.startsWith('#')) continue;
+            const auto match = domainRule.match(line);
+            if (!match.hasMatch()) continue;
+            QString host = match.captured(1).toLower();
+            while (host.endsWith('^') || host.endsWith('.')) host.chop(1);
+            if (host.isEmpty() || !host.contains('.') || host.contains(' ')) continue;
+            if (line.startsWith("@@")) allowed.insert(host);
+            else blocked.insert(host);
+        }
+        QMutexLocker lock(&m_mutex);
+        m_blockedHosts.unite(blocked);
+        m_allowedHosts.unite(allowed);
+    }
+
+    void interceptRequest(QWebEngineUrlRequestInfo &info) override
+    {
+        const QString host = info.requestUrl().host().toLower();
+        if (host.isEmpty()) return;
+        QMutexLocker lock(&m_mutex);
+        if (!m_enabled) return;
+        if (matchesDomain(m_allowedHosts, host)) return;
+        if (matchesDomain(m_blockedHosts, host)) info.block(true);
+    }
+
+private:
+    static bool matchesDomain(const QSet<QString> &rules, const QString &host)
+    {
+        for (const QString &domain : rules)
+            if (host == domain || host.endsWith("." + domain)) return true;
+        return false;
+    }
+
+    QMutex m_mutex;
+    QSet<QString> m_blockedHosts;
+    QSet<QString> m_allowedHosts;
+    bool m_enabled = true;
 };
 
+namespace {
 void applySecureWebSettings(QWebEngineView *view)
 {
     if (!view || !view->settings()) return;
@@ -124,8 +176,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     m_darkTheme = m_themeMode == "System"
         ? QApplication::palette().color(QPalette::Window).lightness() < 128
         : m_themeMode != "Light";
+    m_requestBlocker = new BasicRequestBlocker(this);
+    m_networkManager = new QNetworkAccessManager(this);
+    QSettings privacySettings;
+    m_requestBlocker->setEnabled(privacySettings.value("privacy/adBlockingEnabled", true).toBool());
     auto *regularProfile = QWebEngineProfile::defaultProfile();
-    regularProfile->setUrlRequestInterceptor(new BasicRequestBlocker(this));
+    regularProfile->setUrlRequestInterceptor(m_requestBlocker);
+    loadFilterLists();
     connect(regularProfile, &QWebEngineProfile::downloadRequested, this,
         [this](QWebEngineDownloadRequest *download) { handleDownload(download, false); });
     buildInterface();
@@ -217,6 +274,10 @@ void MainWindow::buildInterface()
         const int current = modes.indexOf(m_themeMode);
         setThemeMode(modes[(current + 1) % modes.size()]);
     });
+    auto *privacy = new QPushButton("⚑   Privacy settings", m_sidebar);
+    privacy->setObjectName("navItem");
+    side->addWidget(privacy);
+    connect(privacy, &QPushButton::clicked, this, &MainWindow::showPrivacySettings);
     side->addWidget(theme);
 
     auto *content = new QWidget(m_central);
@@ -414,7 +475,7 @@ void MainWindow::toggleSplitView()
     if (page->property("privateMode").toBool()) {
         if (!m_privateProfile) {
             m_privateProfile = new QWebEngineProfile(this);
-            m_privateProfile->setUrlRequestInterceptor(new BasicRequestBlocker(this));
+            m_privateProfile->setUrlRequestInterceptor(m_requestBlocker);
             connect(m_privateProfile, &QWebEngineProfile::downloadRequested, this,
                 [this](QWebEngineDownloadRequest *download) { handleDownload(download, true); });
         }
