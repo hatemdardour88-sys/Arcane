@@ -10,7 +10,6 @@
 #include <QPropertyAnimation>
 #include <QPushButton>
 #include <QShortcut>
-#include <QStatusBar>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QToolButton>
@@ -204,10 +203,10 @@ void MainWindow::buildInterface()
         QWidget *page = m_tabs->widget(index);
         const auto views = page ? page->findChildren<QWebEngineView *>() : QList<QWebEngineView *>();
         if (views.isEmpty()) return;
-        if (!page->property("privateMode").toBool())
-            if (!page->property("privateMode").toBool())
-        m_closedTabs.prepend(qMakePair(views.first()->url(), m_tabs->tabText(index)));
-        if (m_closedTabs.size() > 10) m_closedTabs.removeLast();
+        if (!page->property("privateMode").toBool()) {
+            m_closedTabs.prepend(qMakePair(views.first()->url(), m_tabs->tabText(index)));
+            if (m_closedTabs.size() > 10) m_closedTabs.removeLast();
+        }
         m_tabs->removeTab(index);
         if (page) page->deleteLater();
         if (m_tabs->count() == 0) addTab();
@@ -246,8 +245,10 @@ void MainWindow::closeCurrentTab()
     QWidget *page = m_tabs->widget(index);
     const auto views = page ? page->findChildren<QWebEngineView *>() : QList<QWebEngineView *>();
     if (views.isEmpty()) return;
-    m_closedTabs.prepend(qMakePair(views.first()->url(), m_tabs->tabText(index)));
-    if (m_closedTabs.size() > 10) m_closedTabs.removeLast();
+    if (!page->property("privateMode").toBool()) {
+        m_closedTabs.prepend(qMakePair(views.first()->url(), m_tabs->tabText(index)));
+        if (m_closedTabs.size() > 10) m_closedTabs.removeLast();
+    }
     m_tabs->removeTab(index);
     if (page) page->deleteLater();
     if (m_tabs->count() == 0) addTab();
