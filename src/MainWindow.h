@@ -12,6 +12,7 @@ class QToolButton;
 class QWidget;
 class QWebEngineView;
 class QWebEngineProfile;
+class QWebEngineDownloadRequest;
 
 class MainWindow final : public QMainWindow
 {
@@ -46,6 +47,10 @@ private:
     void showNotesManager();
     void showBookmarksManager();
     void showHistoryManager();
+    void showDownloadsManager();
+    void importBookmarksHtml();
+    void showFirstRunTutorial();
+    void handleDownload(QWebEngineDownloadRequest *download);
     void recordHistory(const QUrl &url, const QString &title, bool privateMode);
     QUrl resolveInput(const QString &input) const;
 };
