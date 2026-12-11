@@ -1306,6 +1306,90 @@ void MainWindow::switchWorkspace(const QString &name)
 }
 
 
+
+void MainWindow::manageSitePermissions()
+{
+    QSettings settings;
+    QDialog dialog(this);
+    dialog.setWindowTitle("Site permissions");
+    dialog.resize(650, 430);
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *list = new QListWidget(&dialog);
+    auto *buttons = new QHBoxLayout;
+    auto *revoke = new QPushButton("Revoke selected", &dialog);
+    auto *clear = new QPushButton("Clear all decisions", &dialog);
+    buttons->addWidget(revoke);
+    buttons->addWidget(clear);
+    layout->addWidget(list, 1);
+    layout->addLayout(buttons);
+    auto featureName = [](int id) {
+        switch (static_cast<QWebEnginePage::Feature>(id)) {
+        case QWebEnginePage::Geolocation: return QString("Location");
+        case QWebEnginePage::MediaAudioCapture: return QString("Microphone");
+        case QWebEnginePage::MediaVideoCapture: return QString("Camera");
+        case QWebEnginePage::MediaAudioVideoCapture: return QString("Camera and microphone");
+        case QWebEnginePage::DesktopVideoCapture: return QString("Screen sharing");
+        case QWebEnginePage::DesktopAudioVideoCapture: return QString("Screen and system audio");
+        case QWebEnginePage::Notifications: return QString("Notifications");
+        default: return QString("Other permission");
+        }
+    };
+    auto refresh = [&] {
+        list->clear();
+        const QString prefix = "sitePermissions/";
+        for (const QString &key : settings.allKeys()) {
+            if (!key.startsWith(prefix)) continue;
+            const QString rest = key.mid(prefix.size());
+            const int slash = rest.lastIndexOf('/');
+            if (slash < 0) continue;
+            bool ok = false;
+            const int feature = rest.mid(slash + 1).toInt(&ok);
+            if (!ok) continue;
+            const QString host = rest.left(slash);
+            const bool allowed = settings.value(key).toBool();
+            auto *item = new QListWidgetItem(host + "  ·  " + featureName(feature) +
+                "  ·  " + (allowed ? "Allowed" : "Blocked"));
+            item->setData(Qt::UserRole, key);
+            list->addItem(item);
+        }
+        if (list->count() == 0)
+            list->addItem("No saved website permission decisions yet.");
+    };
+    auto revokeDecision = [&](const QString &key) {
+        const QString rest = key.mid(QString("sitePermissions/").size());
+        const int slash = rest.lastIndexOf('/');
+        if (slash < 0) return;
+        const QString host = rest.left(slash);
+        bool ok = false;
+        const int featureId = rest.mid(slash + 1).toInt(&ok);
+        if (!ok) return;
+        const auto feature = static_cast<QWebEnginePage::Feature>(featureId);
+        const QUrl origin("https://" + host);
+        for (QWebEngineView *view : findChildren<QWebEngineView *>()) {
+            if (view && view->page())
+                view->page()->setFeaturePermission(origin, feature, QWebEnginePage::PermissionDeniedByUser);
+        }
+        settings.remove(key);
+    };
+    refresh();
+    connect(revoke, &QPushButton::clicked, &dialog, [&] {
+        if (!list->currentItem()) return;
+        const QString key = list->currentItem()->data(Qt::UserRole).toString();
+        if (key.isEmpty()) return;
+        revokeDecision(key);
+        refresh();
+    });
+    connect(clear, &QPushButton::clicked, &dialog, [&] {
+        if (QMessageBox::question(&dialog, "Clear permissions",
+            "Remove all saved site permission decisions? Websites will ask again.") != QMessageBox::Yes) return;
+        const QStringList keys = settings.allKeys();
+        for (const QString &key : keys)
+            if (key.startsWith("sitePermissions/")) revokeDecision(key);
+        refresh();
+    });
+    dialog.exec();
+}
+
 void MainWindow::manageWorkspaces()
 {
     QDialog dialog(this);
