@@ -141,8 +141,13 @@ void MainWindow::buildInterface()
     m_tabs->setTabsClosable(true);
     m_tabs->tabBar()->setExpanding(false);
     connect(m_tabs, &QTabWidget::tabCloseRequested, this, [this](int index) {
-        if (m_tabs->count() > 1) m_tabs->removeTab(index);
-        else addTab();
+        auto *view = qobject_cast<QWebEngineView *>(m_tabs->widget(index));
+        if (!view) return;
+        m_closedTabs.prepend(qMakePair(view->url(), m_tabs->tabText(index)));
+        if (m_closedTabs.size() > 10) m_closedTabs.removeLast();
+        m_tabs->removeTab(index);
+        view->deleteLater();
+        if (m_tabs->count() == 0) addTab();
     });
     connect(m_tabs, &QTabWidget::currentChanged, this, [this] { updateAddressBar(); });
     contentLayout->addWidget(m_tabs, 1);
@@ -156,13 +161,37 @@ void MainWindow::buildInterface()
         connect(key, &QShortcut::activated, this, callback);
     };
     shortcut(QKeySequence("Ctrl+T"), [this] { addTab(); });
-    shortcut(QKeySequence("Ctrl+W"), [this] { if (m_tabs->count() > 1) m_tabs->removeTab(m_tabs->currentIndex()); });
+    shortcut(QKeySequence("Ctrl+W"), [this] { closeCurrentTab(); });
     shortcut(QKeySequence("Ctrl+L"), [this] { m_address->setFocus(); m_address->selectAll(); });
     shortcut(QKeySequence("Ctrl+R"), [this] { if (currentView()) currentView()->reload(); });
     shortcut(QKeySequence("Alt+Left"), [this] { if (currentView()) currentView()->back(); });
     shortcut(QKeySequence("Alt+Right"), [this] { if (currentView()) currentView()->forward(); });
-    shortcut(QKeySequence("Ctrl+Shift+T"), [this] { addTab(); });
+    shortcut(QKeySequence("Ctrl+Shift+T"), [this] { reopenLastClosedTab(); });
     shortcut(QKeySequence("Ctrl+Tab"), [this] { m_tabs->setCurrentIndex((m_tabs->currentIndex() + 1) % m_tabs->count()); });
+    shortcut(QKeySequence("Ctrl+Shift+Tab"), [this] { m_tabs->setCurrentIndex((m_tabs->currentIndex() - 1 + m_tabs->count()) % m_tabs->count()); });
+    shortcut(QKeySequence("Ctrl+1"), [this] { if (m_tabs->count() > 0) m_tabs->setCurrentIndex(0); });
+    shortcut(QKeySequence("Ctrl+9"), [this] { if (m_tabs->count() > 0) m_tabs->setCurrentIndex(m_tabs->count() - 1); });
+}
+
+
+void MainWindow::closeCurrentTab()
+{
+    const int index = m_tabs->currentIndex();
+    if (index < 0) return;
+    auto *view = qobject_cast<QWebEngineView *>(m_tabs->widget(index));
+    if (!view) return;
+    m_closedTabs.prepend(qMakePair(view->url(), m_tabs->tabText(index)));
+    if (m_closedTabs.size() > 10) m_closedTabs.removeLast();
+    m_tabs->removeTab(index);
+    view->deleteLater();
+    if (m_tabs->count() == 0) addTab();
+}
+
+void MainWindow::reopenLastClosedTab()
+{
+    if (m_closedTabs.isEmpty()) return;
+    const auto closed = m_closedTabs.takeFirst();
+    addTab(closed.first);
 }
 
 QWebEngineView *MainWindow::currentView() const
