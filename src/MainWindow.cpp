@@ -8,6 +8,7 @@
 #include <QFrame>
 #include <QKeySequence>
 #include <QLineEdit>
+#include <QLabel>
 #include <QComboBox>
 #include <QPropertyAnimation>
 #include <QPushButton>
@@ -31,6 +32,7 @@
 #include <QDateTime>
 #include <QFormLayout>
 #include <QFileDialog>
+#include <functional>
 #include <QCheckBox>
 #include <QJsonArray>
 #include <QJsonDocument>
