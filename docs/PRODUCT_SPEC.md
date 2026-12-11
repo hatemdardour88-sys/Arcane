@@ -105,13 +105,13 @@ Offer an explicit import flow for supported installed browsers, initially target
 
 ### 6.1 Proposed stack
 - C++ for application and browser integration.
-- Qt 6 for desktop UI and application framework.
-- Chromium Embedded Framework (CEF) for web rendering and browser processes.
+- Qt 6 for desktop UI and Qt WebEngine for Chromium-based page rendering and application framework.
+- Qt WebEngine (Chromium-based) for web rendering and browser processes.
 - SQLite for structured local data such as notes, bookmarks metadata, workspaces, and preferences.
 
 ### 6.2 Architectural boundaries
 - **Application shell:** windows, navigation, tabs, workspaces, settings, and lifecycle.
-- **Browser adapter:** CEF initialization, browser instances, navigation, events, downloads, permissions, and profiles.
+- **Browser adapter:** Qt WebEngine profiles, navigation, events, downloads, permissions, and isolated off-the-record private profiles.
 - **Privacy service:** request filtering, filter-list management, site exceptions, and privacy controls.
 - **Data layer:** SQLite schema, migrations, repositories, and backup/export behavior.
 - **Import subsystem:** source detection, parsers, validation, preview, and explicit commit.
@@ -176,9 +176,9 @@ The first public MVP is not complete until it can:
 ## 10. Open engineering decisions
 
 These must be resolved before implementation is treated as production-ready:
-- Exact Qt 6 and CEF versions and distribution strategy.
+- Exact Qt 6 and Qt WebEngine versions and Windows deployment strategy.
 - Qt Widgets versus Qt Quick for the interface.
-- CEF subprocess packaging and Windows installer approach.
+- Qt WebEngine runtime deployment and Windows installer approach.
 - Filter-list sources, update mechanism, and licensing.
 - Secure password import/storage scope.
 - Automatic update and crash-reporting policy (opt-in only unless separately justified).
