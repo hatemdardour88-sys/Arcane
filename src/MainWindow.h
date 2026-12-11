@@ -47,6 +47,7 @@ private:
     QWebEngineProfile *m_privateProfile = nullptr;
     QVector<QPointer<QWebEngineDownloadRequest>> m_activeDownloads;
     BasicRequestBlocker *m_requestBlocker = nullptr;
+    BasicRequestBlocker *m_privateRequestBlocker = nullptr;
     QNetworkAccessManager *m_networkManager = nullptr;
     int m_pendingFilterReplies = 0;
     QString m_filterCache;
