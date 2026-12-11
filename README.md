@@ -1,0 +1,49 @@
+# ARCANE
+
+**ARCANE** is a Windows-first desktop web browser designed around a calm, customizable workspace and user-controlled browsing.
+
+The project combines an Arc-inspired interface with the Chromium web platform, built-in privacy protections, integrated notes, and a guided migration experience.
+
+> Project status: early planning and foundation. Browser functionality is not yet implemented.
+
+## Product principles
+
+- **User control:** settings, data, and browsing preferences stay under the user's control.
+- **Privacy by default:** built-in content blocking applies to regular and private windows.
+- **Useful integration:** notes, workspaces, bookmarks, and browsing belong in one coherent interface.
+- **Transparent behavior:** imports and permissions are explicit; no silent collection or transfer of sensitive data.
+- **Practical foundations:** use established browser components rather than attempting to write a browser engine from scratch.
+
+## Planned experience
+
+- Arc-inspired vertical tabs, pinned tabs, workspaces, and a compact address/search bar.
+- Chromium-based page rendering.
+- Google as the initial default search engine, configurable later.
+- Native network-level ad and tracker blocking in regular and private sessions.
+- Built-in notes with folders, autosave, search, pinning, and optional website association.
+- Bookmarks, history, downloads, and site-permission controls.
+- Customizable new-tab/home workspace and dark, light, and system themes.
+- First-launch interactive tutorial.
+- Browser-data import from supported browsers, with category-by-category user consent.
+
+## Planned technology
+
+- **Language:** C++
+- **Browser engine:** Chromium Embedded Framework (CEF)
+- **Desktop UI:** Qt 6
+- **Local persistence:** SQLite
+- **Initial target:** Windows 10/11 (64-bit)
+
+Exact dependency versions and build requirements will be pinned during the engineering setup.
+
+## Documentation
+
+- [Product and development specification](docs/PRODUCT_SPEC.md)
+
+## Development status
+
+The repository currently contains the project definition and product specification. A working browser, installer, and release artifacts do not exist yet.
+
+## License
+
+A license has not been selected yet. Until one is added, all rights are reserved by the project owner.
