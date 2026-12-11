@@ -1,0 +1,278 @@
+#include "MainWindow.h"
+
+#include <QAction>
+#include <QApplication>
+#include <QGraphicsOpacityEffect>
+#include <QHBoxLayout>
+#include <QKeySequence>
+#include <QLineEdit>
+#include <QPropertyAnimation>
+#include <QPushButton>
+#include <QShortcut>
+#include <QTabBar>
+#include <QTabWidget>
+#include <QToolButton>
+#include <QVBoxLayout>
+#include <QWebEnginePage>
+#include <QWebEngineProfile>
+#include <QWebEngineView>
+#include <QWidget>
+#include <QUrlQuery>
+
+namespace {
+QString newTabHtml(bool dark)
+{
+    const QString background = dark ? "#111318" : "#f5f6f8";
+    const QString foreground = dark ? "#f2f3f5" : "#20232a";
+    const QString muted = dark ? "#9298a5" : "#6c7280";
+    return QString(R"(
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<style>
+*{box-sizing:border-box}body{margin:0;background:%1;color:%2;font:15px 'Segoe UI',sans-serif;min-height:100vh;display:grid;place-items:center}
+main{width:min(680px,88vw);margin-top:-7vh} .mark{font-size:13px;letter-spacing:.34em;color:%3;font-weight:700}
+h1{font-size:42px;letter-spacing:-.055em;margin:15px 0 8px;font-weight:650}
+p{color:%3;margin:0 0 30px}.hint{font-size:12px;margin-top:24px}
+</style></head><body><main><div class="mark">A R C A N E</div><h1>A quieter way to browse.</h1><p>Your space on the web starts here.</p><div class="hint">Search with Google from the address bar · Ctrl + L</div></main></body></html>
+)").arg(background, foreground, muted);
+}
+}
+
+MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
+{
+    resize(1440, 900);
+    setMinimumSize(900, 600);
+    buildInterface();
+    setTheme(m_darkTheme);
+    addTab();
+}
+
+void MainWindow::buildInterface()
+{
+    m_central = new QWidget(this);
+    auto *root = new QHBoxLayout(m_central);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(0);
+
+    m_sidebar = new QWidget(m_central);
+    m_sidebar->setObjectName("sidebar");
+    m_sidebar->setFixedWidth(224);
+    auto *side = new QVBoxLayout(m_sidebar);
+    side->setContentsMargins(16, 20, 12, 16);
+    side->setSpacing(10);
+
+    auto *brand = new QPushButton("◈   ARCANE", m_sidebar);
+    brand->setObjectName("brand");
+    brand->setCursor(Qt::PointingHandCursor);
+    side->addWidget(brand);
+
+    auto *newTabButton = new QPushButton("+   New tab", m_sidebar);
+    newTabButton->setObjectName("sideAction");
+    connect(newTabButton, &QPushButton::clicked, this, [this] { addTab(); });
+    side->addWidget(newTabButton);
+
+    auto *workspaceLabel = new QPushButton("WORKSPACE", m_sidebar);
+    workspaceLabel->setObjectName("sectionLabel");
+    workspaceLabel->setEnabled(false);
+    side->addWidget(workspaceLabel);
+
+    auto *home = new QPushButton("⌂   Home", m_sidebar);
+    auto *notes = new QPushButton("▤   Notes", m_sidebar);
+    auto *bookmarks = new QPushButton("☆   Bookmarks", m_sidebar);
+    for (auto *button : {home, notes, bookmarks}) {
+        button->setObjectName("navItem");
+        side->addWidget(button);
+    }
+    connect(home, &QPushButton::clicked, this, [this] { addTab(); });
+    connect(notes, &QPushButton::clicked, this, [this] {
+        statusBar()->showMessage("Notes are planned for the next implementation phase.", 3500);
+    });
+    connect(bookmarks, &QPushButton::clicked, this, [this] {
+        statusBar()->showMessage("Bookmarks are planned for the next implementation phase.", 3500);
+    });
+    side->addStretch();
+
+    auto *theme = new QPushButton("◐   Toggle appearance", m_sidebar);
+    theme->setObjectName("navItem");
+    connect(theme, &QPushButton::clicked, this, [this] { setTheme(!m_darkTheme); });
+    side->addWidget(theme);
+
+    auto *content = new QWidget(m_central);
+    auto *contentLayout = new QVBoxLayout(content);
+    contentLayout->setContentsMargins(12, 10, 12, 0);
+    contentLayout->setSpacing(8);
+
+    auto *toolbar = new QWidget(content);
+    auto *bar = new QHBoxLayout(toolbar);
+    bar->setContentsMargins(0, 0, 0, 0);
+    bar->setSpacing(7);
+
+    auto makeTool = [toolbar, bar](const QString &label, const QString &name) {
+        auto *button = new QToolButton(toolbar);
+        button->setText(label);
+        button->setObjectName(name);
+        button->setCursor(Qt::PointingHandCursor);
+        button->setFixedSize(34, 32);
+        bar->addWidget(button);
+        return button;
+    };
+    auto *sidebarToggle = makeTool("☰", "chromeButton");
+    auto *back = makeTool("←", "chromeButton");
+    auto *forward = makeTool("→", "chromeButton");
+    auto *reload = makeTool("↻", "chromeButton");
+    m_address = new QLineEdit(toolbar);
+    m_address->setObjectName("addressBar");
+    m_address->setPlaceholderText("Search Google or enter an address");
+    m_address->setClearButtonEnabled(true);
+    bar->addWidget(m_address, 1);
+    auto *newTab = makeTool("+", "chromeButton");
+    connect(sidebarToggle, &QToolButton::clicked, this, &MainWindow::toggleSidebar);
+    connect(back, &QToolButton::clicked, this, [this] { if (currentView()) currentView()->back(); });
+    connect(forward, &QToolButton::clicked, this, [this] { if (currentView()) currentView()->forward(); });
+    connect(reload, &QToolButton::clicked, this, [this] { if (currentView()) currentView()->reload(); });
+    connect(newTab, &QToolButton::clicked, this, [this] { addTab(); });
+    connect(m_address, &QLineEdit::returnPressed, this, &MainWindow::navigateCurrentTab);
+    contentLayout->addWidget(toolbar);
+
+    m_tabs = new QTabWidget(content);
+    m_tabs->setObjectName("browserTabs");
+    m_tabs->setDocumentMode(true);
+    m_tabs->setMovable(true);
+    m_tabs->setTabsClosable(true);
+    m_tabs->tabBar()->setExpanding(false);
+    connect(m_tabs, &QTabWidget::tabCloseRequested, this, [this](int index) {
+        if (m_tabs->count() > 1) m_tabs->removeTab(index);
+        else addTab();
+    });
+    connect(m_tabs, &QTabWidget::currentChanged, this, [this] { updateAddressBar(); });
+    contentLayout->addWidget(m_tabs, 1);
+
+    root->addWidget(m_sidebar);
+    root->addWidget(content, 1);
+    setCentralWidget(m_central);
+
+    auto shortcut = [this](const QKeySequence &sequence, auto callback) {
+        auto *key = new QShortcut(sequence, this);
+        connect(key, &QShortcut::activated, this, callback);
+    };
+    shortcut(QKeySequence("Ctrl+T"), [this] { addTab(); });
+    shortcut(QKeySequence("Ctrl+W"), [this] { if (m_tabs->count() > 1) m_tabs->removeTab(m_tabs->currentIndex()); });
+    shortcut(QKeySequence("Ctrl+L"), [this] { m_address->setFocus(); m_address->selectAll(); });
+    shortcut(QKeySequence("Ctrl+R"), [this] { if (currentView()) currentView()->reload(); });
+    shortcut(QKeySequence("Alt+Left"), [this] { if (currentView()) currentView()->back(); });
+    shortcut(QKeySequence("Alt+Right"), [this] { if (currentView()) currentView()->forward(); });
+    shortcut(QKeySequence("Ctrl+Shift+T"), [this] { addTab(); });
+    shortcut(QKeySequence("Ctrl+Tab"), [this] { m_tabs->setCurrentIndex((m_tabs->currentIndex() + 1) % m_tabs->count()); });
+}
+
+QWebEngineView *MainWindow::currentView() const
+{
+    return qobject_cast<QWebEngineView *>(m_tabs->currentWidget());
+}
+
+void MainWindow::addTab(const QUrl &url)
+{
+    auto *view = new QWebEngineView(m_tabs);
+    connect(view, &QWebEngineView::titleChanged, this, [this, view](const QString &title) {
+        const int index = m_tabs->indexOf(view);
+        if (index >= 0) m_tabs->setTabText(index, title.isEmpty() ? "New tab" : title.left(22));
+    });
+    connect(view, &QWebEngineView::urlChanged, this, [this, view](const QUrl &) {
+        if (view == currentView()) updateAddressBar();
+    });
+    connect(view, &QWebEngineView::loadProgress, this, [this, view](int progress) {
+        if (view == currentView() && progress == 100) updateAddressBar();
+    });
+
+    const int index = m_tabs->addTab(view, "New tab");
+    m_tabs->setCurrentIndex(index);
+    if (url.scheme() == "arcane") {
+        view->setHtml(newTabHtml(m_darkTheme), QUrl("arcane://newtab"));
+    } else {
+        view->setUrl(url);
+    }
+
+    auto *effect = new QGraphicsOpacityEffect(view);
+    view->setGraphicsEffect(effect);
+    auto *fade = new QPropertyAnimation(effect, "opacity", view);
+    fade->setDuration(160);
+    fade->setStartValue(0.72);
+    fade->setEndValue(1.0);
+    fade->start(QAbstractAnimation::DeleteWhenStopped);
+    m_address->setFocus();
+    m_address->selectAll();
+}
+
+QUrl MainWindow::resolveInput(const QString &input) const
+{
+    const QString value = input.trimmed();
+    if (value.isEmpty()) return QUrl("arcane://newtab");
+    const QUrl candidate = QUrl::fromUserInput(value);
+    if (value.contains('.') && !value.contains(' ') && candidate.isValid())
+        return candidate;
+    QUrl search("https://www.google.com/search");
+    QUrlQuery query;
+    query.addQueryItem("q", value);
+    search.setQuery(query);
+    return search;
+}
+
+void MainWindow::navigateCurrentTab()
+{
+    if (currentView()) currentView()->setUrl(resolveInput(m_address->text()));
+}
+
+void MainWindow::updateAddressBar()
+{
+    if (!currentView()) return;
+    const QUrl url = currentView()->url();
+    m_address->setText(url.scheme() == "arcane" ? QString() : url.toDisplayString());
+}
+
+void MainWindow::setTheme(bool dark)
+{
+    m_darkTheme = dark;
+    const QString bg = dark ? "#17191f" : "#f4f5f7";
+    const QString panel = dark ? "#20232b" : "#ffffff";
+    const QString text = dark ? "#e8eaf0" : "#20232a";
+    const QString muted = dark ? "#9ba1ad" : "#737987";
+    const QString hover = dark ? "#2b303a" : "#e9ebef";
+    const QString border = dark ? "#303540" : "#dfe2e8";
+    qApp->setStyleSheet(QString(R"(
+QMainWindow,QWidget{background:%1;color:%3;font-family:'Segoe UI';font-size:13px}
+#sidebar{background:%2;border-right:1px solid %7}
+QPushButton,QToolButton{border:0;border-radius:8px;padding:8px 10px;text-align:left}
+QPushButton:hover,QToolButton:hover{background:%5}
+#brand{font-size:16px;font-weight:700;letter-spacing:2px;padding:10px 8px}
+#sideAction{background:%5;font-weight:600}
+#sectionLabel{color:%4;font-size:10px;letter-spacing:1.5px;padding:12px 8px 4px}
+#navItem{color:%4}
+#chromeButton{background:transparent;font-size:17px;padding:0}
+#addressBar{background:%2;border:1px solid %7;border-radius:10px;padding:8px 14px;color:%3;selection-background-color:#777}
+QTabWidget::pane{border:0;background:%1}
+QTabBar::tab{background:transparent;color:%4;padding:10px 16px;border-radius:8px;margin:2px}
+QTabBar::tab:selected{background:%2;color:%3}
+QTabBar::tab:hover{background:%5}
+QStatusBar{background:%2;color:%4}
+)").arg(bg,panel,text,muted,hover,hover,border));
+}
+
+void MainWindow::toggleSidebar()
+{
+    const int start = m_sidebar->width();
+    const int end = start > 80 ? 0 : 224;
+    auto *animation = new QPropertyAnimation(m_sidebar, "minimumWidth", this);
+    animation->setDuration(180);
+    animation->setStartValue(start);
+    animation->setEndValue(end);
+    auto *maximum = new QPropertyAnimation(m_sidebar, "maximumWidth", this);
+    maximum->setDuration(180);
+    maximum->setStartValue(start);
+    maximum->setEndValue(end);
+    connect(animation, &QPropertyAnimation::finished, this, [this, end] {
+        m_sidebar->setVisible(end != 0);
+        if (end == 0) m_sidebar->setFixedWidth(0);
+        else m_sidebar->setFixedWidth(224);
+    });
+    animation->start(QAbstractAnimation::DeleteWhenStopped);
+    maximum->start(QAbstractAnimation::DeleteWhenStopped);
+}
