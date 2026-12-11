@@ -31,6 +31,15 @@
 #include <QDateTime>
 #include <QFormLayout>
 #include <QFileDialog>
+#include <QCheckBox>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSqlDatabase>
+#include <QSqlQuery>
+#include <QSqlError>
+#include <QTemporaryDir>
+#include <QUuid>
 #include <QFile>
 #include <QFileInfo>
 #include <QDir>
@@ -166,10 +175,10 @@ void MainWindow::buildInterface()
     m_workspaceSelector->addItems(workspaces);
     m_workspaceSelector->setCurrentText(m_currentWorkspace);
     side->addWidget(m_workspaceSelector);
-    auto *addWorkspace = new QPushButton("+   New workspace", m_sidebar);
+    auto *addWorkspace = new QPushButton("Manage workspaces", m_sidebar);
     addWorkspace->setObjectName("navItem");
     side->addWidget(addWorkspace);
-    connect(addWorkspace, &QPushButton::clicked, this, &MainWindow::createWorkspace);
+    connect(addWorkspace, &QPushButton::clicked, this, &MainWindow::manageWorkspaces);
 
     auto *home = new QPushButton("⌂   Home", m_sidebar);
     auto *notes = new QPushButton("▤   Notes", m_sidebar);
@@ -189,10 +198,14 @@ void MainWindow::buildInterface()
     downloads->setObjectName("navItem");
     side->addWidget(downloads);
     connect(downloads, &QPushButton::clicked, this, &MainWindow::showDownloadsManager);
-    auto *import = new QPushButton("⇧   Import bookmarks", m_sidebar);
+    auto *import = new QPushButton("⇧   Import browser data", m_sidebar);
     import->setObjectName("navItem");
     side->addWidget(import);
-    connect(import, &QPushButton::clicked, this, &MainWindow::importBookmarksHtml);
+    connect(import, &QPushButton::clicked, this, &MainWindow::importBrowserData);
+    auto *permissions = new QPushButton("♙   Site permissions", m_sidebar);
+    permissions->setObjectName("navItem");
+    side->addWidget(permissions);
+    connect(permissions, &QPushButton::clicked, this, &MainWindow::manageSitePermissions);
     side->addStretch();
 
     auto *theme = new QPushButton("◐   Toggle appearance", m_sidebar);
