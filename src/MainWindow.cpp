@@ -987,23 +987,47 @@ void MainWindow::showBookmarksManager()
     QVariantList bookmarks = settings.value("browser/bookmarks").toList();
     QDialog dialog(this);
     dialog.setWindowTitle("ARCANE Bookmarks");
-    dialog.resize(600, 420);
+    dialog.resize(760, 500);
     auto *layout = new QVBoxLayout(&dialog);
+    auto *search = new QLineEdit(&dialog);
+    search->setPlaceholderText("Search bookmarks");
+    auto *folder = new QComboBox(&dialog);
+    folder->setEditable(true);
+    folder->addItem("All folders");
+    folder->addItem("General");
+    for (const QVariant &entry : bookmarks) {
+        const QString name = entry.toMap().value("folder", "General").toString();
+        if (folder->findText(name) < 0) folder->addItem(name);
+    }
     auto *list = new QListWidget(&dialog);
     auto *buttons = new QHBoxLayout;
     auto *add = new QPushButton("Bookmark current page", &dialog);
     auto *open = new QPushButton("Open", &dialog);
     auto *remove = new QPushButton("Remove", &dialog);
     buttons->addWidget(add); buttons->addWidget(open); buttons->addWidget(remove);
-    layout->addWidget(list, 1); layout->addLayout(buttons);
+    layout->addWidget(search);
+    layout->addWidget(folder);
+    layout->addWidget(list, 1);
+    layout->addLayout(buttons);
+
     auto refresh = [&] {
         list->clear();
-        for (const QVariant &item : bookmarks) {
-            const QVariantMap b = item.toMap();
-            list->addItem(b.value("title").toString() + "  —  " + b.value("url").toString());
+        for (int i = 0; i < bookmarks.size(); ++i) {
+            const QVariantMap b = bookmarks[i].toMap();
+            if (folder->currentText() != "All folders" &&
+                b.value("folder", "General").toString() != folder->currentText()) continue;
+            if (!b.value("title").toString().contains(search->text(), Qt::CaseInsensitive) &&
+                !b.value("url").toString().contains(search->text(), Qt::CaseInsensitive)) continue;
+            auto *item = new QListWidgetItem(b.value("title").toString() + "  —  " +
+                b.value("url").toString());
+            item->setData(Qt::UserRole, i);
+            item->setToolTip(b.value("folder", "General").toString());
+            list->addItem(item);
         }
     };
     refresh();
+    connect(search, &QLineEdit::textChanged, &dialog, [&](const QString &) { refresh(); });
+    connect(folder, &QComboBox::currentTextChanged, &dialog, [&](const QString &) { refresh(); });
     connect(add, &QPushButton::clicked, &dialog, [&] {
         QWebEngineView *view = currentView();
         const QWidget *activeTab = m_tabs ? m_tabs->currentWidget() : nullptr;
@@ -1015,21 +1039,28 @@ void MainWindow::showBookmarksManager()
         const QString title = view->title().isEmpty() ? view->url().host() : view->title();
         for (const QVariant &item : bookmarks)
             if (item.toMap().value("url").toString() == view->url().toString()) return;
-        bookmarks.append(QVariantMap{{"title", title}, {"url", view->url().toString()}});
+        const QString selectedFolder = folder->currentText() == "All folders" ? "General" : folder->currentText();
+        bookmarks.append(QVariantMap{{"title", title}, {"url", view->url().toString()},
+            {"folder", selectedFolder.isEmpty() ? "General" : selectedFolder}});
+        if (folder->findText(selectedFolder) < 0) folder->addItem(selectedFolder);
         settings.setValue("browser/bookmarks", bookmarks);
         refresh(); list->setCurrentRow(list->count() - 1);
     });
     auto openSelected = [&] {
-        const int row = list->currentRow();
+        if (!list->currentItem()) return;
+        const int row = list->currentItem()->data(Qt::UserRole).toInt();
         if (row < 0 || row >= bookmarks.size()) return;
         addTab(QUrl(bookmarks[row].toMap().value("url").toString()));
     };
     connect(open, &QPushButton::clicked, &dialog, openSelected);
     connect(list, &QListWidget::itemDoubleClicked, &dialog, [openSelected](QListWidgetItem *) { openSelected(); });
     connect(remove, &QPushButton::clicked, &dialog, [&] {
-        const int row = list->currentRow();
+        if (!list->currentItem()) return;
+        const int row = list->currentItem()->data(Qt::UserRole).toInt();
         if (row < 0 || row >= bookmarks.size()) return;
-        bookmarks.removeAt(row); settings.setValue("browser/bookmarks", bookmarks); refresh();
+        bookmarks.removeAt(row);
+        settings.setValue("browser/bookmarks", bookmarks);
+        refresh();
     });
     dialog.exec();
     settings.setValue("browser/bookmarks", bookmarks);
@@ -1038,35 +1069,64 @@ void MainWindow::showBookmarksManager()
 void MainWindow::showHistoryManager()
 {
     QSettings settings;
-    const QVariantList history = settings.value("browser/history").toList();
+    QVariantList history = settings.value("browser/history").toList();
     QDialog dialog(this);
     dialog.setWindowTitle("ARCANE History");
-    dialog.resize(700, 460);
+    dialog.resize(760, 500);
     auto *layout = new QVBoxLayout(&dialog);
+    auto *search = new QLineEdit(&dialog);
+    search->setPlaceholderText("Search history");
     auto *list = new QListWidget(&dialog);
     auto *buttons = new QHBoxLayout;
     auto *open = new QPushButton("Open selected", &dialog);
-    auto *clear = new QPushButton("Clear history", &dialog);
-    buttons->addWidget(open); buttons->addWidget(clear);
-    layout->addWidget(list, 1); layout->addLayout(buttons);
-    for (auto it = history.crbegin(); it != history.crend(); ++it) {
-        const QVariantMap item = it->toMap();
-        auto *row = new QListWidgetItem(item.value("title").toString() + "  —  " + item.value("url").toString());
-        row->setData(Qt::UserRole, item.value("url"));
-        list->addItem(row);
-    }
+    auto *remove = new QPushButton("Remove selected", &dialog);
+    auto *clear = new QPushButton("Clear all history", &dialog);
+    buttons->addWidget(open); buttons->addWidget(remove); buttons->addWidget(clear);
+    layout->addWidget(search);
+    layout->addWidget(list, 1);
+    layout->addLayout(buttons);
+    auto refresh = [&] {
+        list->clear();
+        for (int i = history.size() - 1; i >= 0; --i) {
+            const QVariantMap item = history[i].toMap();
+            const QString title = item.value("title").toString();
+            const QString url = item.value("url").toString();
+            if (!title.contains(search->text(), Qt::CaseInsensitive) &&
+                !url.contains(search->text(), Qt::CaseInsensitive)) continue;
+            auto *row = new QListWidgetItem(title + "  —  " + url);
+            row->setData(Qt::UserRole, i);
+            row->setToolTip(item.value("visited").toString());
+            list->addItem(row);
+        }
+    };
+    refresh();
+    connect(search, &QLineEdit::textChanged, &dialog, [&](const QString &) { refresh(); });
     auto openSelected = [&] {
-        if (list->currentItem()) addTab(QUrl(list->currentItem()->data(Qt::UserRole).toString()));
+        if (!list->currentItem()) return;
+        const int index = list->currentItem()->data(Qt::UserRole).toInt();
+        if (index >= 0 && index < history.size())
+            addTab(QUrl(history[index].toMap().value("url").toString()));
     };
     connect(open, &QPushButton::clicked, &dialog, openSelected);
     connect(list, &QListWidget::itemDoubleClicked, &dialog, [openSelected](QListWidgetItem *) { openSelected(); });
+    connect(remove, &QPushButton::clicked, &dialog, [&] {
+        if (!list->currentItem()) return;
+        const int index = list->currentItem()->data(Qt::UserRole).toInt();
+        if (index < 0 || index >= history.size()) return;
+        history.removeAt(index);
+        settings.setValue("browser/history", history);
+        refresh();
+    });
     connect(clear, &QPushButton::clicked, &dialog, [&] {
+        if (QMessageBox::question(&dialog, "Clear history",
+            "Delete all saved browsing history?") != QMessageBox::Yes) return;
+        history.clear();
         settings.remove("browser/history");
-        list->clear();
+        refresh();
     });
     dialog.exec();
+    settings.setValue("browser/history", history);
 }
-
 
 void MainWindow::handleDownload(QWebEngineDownloadRequest *download, bool privateMode)
 {
