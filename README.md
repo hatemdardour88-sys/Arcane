@@ -11,13 +11,13 @@
 - Split View with independent pages, plus tab context actions for pinning, duplicating, and closing other tabs within the current workspace.
 - Persistent workspaces with create, rename, delete, and workspace-scoped tabs.
 - Dark, Light, and System appearance modes, plus customizable new-tab shortcuts.
-- Native request blocking in regular and private profiles. EasyList and EasyPrivacy are fetched/cached, but the current parser supports only a domain-rule subset; this is **not a full uBlock Origin / AdGuard-class engine**.
+- Native request blocking in regular and private profiles, with user-managed per-domain allowlisting. EasyList and EasyPrivacy are fetched/cached, but the current parser supports only a domain-rule subset; this is **not a full uBlock Origin / AdGuard-class engine**.
 - Origin-scoped website permission prompts for camera, microphone, location, notifications, and screen sharing; saved regular-profile choices can be reviewed and revoked. Private-session choices are not persisted.
 - First-run tutorial, replayable from the sidebar.
 - Notes with autosave, folders, search, pinning, and optional website association.
 - Bookmarks with folders and search; browsing history with search and individual/full deletion.
 - Download destination selection, active-download cancellation, and a completed-download list.
-- Browser-data import for bookmarks/history from supported Chrome, Edge, Brave, Opera, and Firefox profiles, plus HTML bookmarks. A recognized default search provider can also be imported. Passwords, payment data, cookies, extensions, and active sessions are not copied.
+- Browser-data import for bookmarks/history from supported Chrome, Edge, Brave, Opera, and Firefox profiles, plus HTML bookmarks. A recognized default search provider can also be imported. The default search engine is configurable in Browser Settings. Passwords, payment data, cookies, extensions, and active sessions are not copied.
 - Regular-session tab/workspace restoration; private tabs are excluded.
 - WebRTC foundations: user-mediated camera/microphone permissions, a screen/window source picker, fullscreen approval, and user-initiated new-window handling.
 
