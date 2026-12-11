@@ -1769,7 +1769,7 @@ void MainWindow::importBrowserData()
             if (prefsFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
                 const QString prefs = QString::fromUtf8(prefsFile.readAll());
                 const QRegularExpression namePattern(
-                    R"REGEX(user_pref\("browser\.search\.(?:selectedEngine|defaultenginename)",\s*"([^"]+)"\)\)REGEX");
+                    R"REGEX(user_pref\("browser\.search\.(?:selectedEngine|defaultenginename)",\s*"([^"]+)"\))REGEX");
                 const auto nameMatch = namePattern.match(prefs);
                 if (nameMatch.hasMatch()) searchName = nameMatch.captured(1);
             } else {
