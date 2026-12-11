@@ -4,7 +4,13 @@
 **Product type:** Desktop web browser  
 **Initial platform:** Windows 10/11, 64-bit  
 **Initial search provider:** Google  
-**Status:** Early Windows shell implemented; browser features and release validation remain in progress
+**Status:** Active Windows prototype. Core browser, workspace, notes, privacy, importing, and packaging foundations are present; automated/manual release validation remains incomplete.
+
+## Current implementation status
+
+The repository contains a working prototype, not a release-ready browser. Implemented foundations include regular/private Qt WebEngine profiles, tabs and Split View, pinned tabs, workspace management, theme and search-provider settings, notes, bookmarks, history, downloads, domain-based request blocking, origin-scoped site permission prompts, a screen/window share picker, and a basic browser-profile importer.
+
+Known scope limitations: the content blocker parses only a subset of domain rules; browser migration is limited to bookmarks, history, and recognized search-provider preferences; password/cookie/session import is deliberately excluded; call compatibility and device selection have not been validated across real services; and performance, security, accessibility, and installer behavior need manual testing. See [the Windows QA checklist](QA_CHECKLIST.md).
 
 ## 1. Product vision
 
