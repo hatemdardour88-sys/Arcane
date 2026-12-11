@@ -107,6 +107,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
     resize(1440, 900);
     setMinimumSize(900, 600);
+    QSettings appearanceSettings;
+    m_themeMode = appearanceSettings.value("appearance/mode", "Dark").toString();
+    m_darkTheme = m_themeMode == "System"
+        ? QApplication::palette().color(QPalette::Window).lightness() < 128
+        : m_themeMode != "Light";
     auto *regularProfile = QWebEngineProfile::defaultProfile();
     regularProfile->setUrlRequestInterceptor(new BasicRequestBlocker(this));
     connect(regularProfile, &QWebEngineProfile::downloadRequested, this,
@@ -191,7 +196,11 @@ void MainWindow::buildInterface()
 
     auto *theme = new QPushButton("◐   Toggle appearance", m_sidebar);
     theme->setObjectName("navItem");
-    connect(theme, &QPushButton::clicked, this, [this] { setTheme(!m_darkTheme); });
+    connect(theme, &QPushButton::clicked, this, [this] {
+        const QStringList modes = {"Dark", "Light", "System"};
+        const int current = modes.indexOf(m_themeMode);
+        setThemeMode(modes[(current + 1) % modes.size()]);
+    });
     side->addWidget(theme);
 
     auto *content = new QWidget(m_central);
@@ -882,6 +891,18 @@ void MainWindow::createWorkspace()
     workspaces.append(name);
     settings.setValue("browser/workspaces", workspaces);
     m_workspaceSelector->setCurrentText(name);
+}
+
+
+void MainWindow::setThemeMode(const QString &mode)
+{
+    m_themeMode = mode;
+    QSettings settings;
+    settings.setValue("appearance/mode", mode);
+    const bool dark = mode == "System"
+        ? QApplication::palette().color(QPalette::Window).lightness() < 128
+        : mode == "Dark";
+    setTheme(dark);
 }
 
 void MainWindow::toggleSidebar()
