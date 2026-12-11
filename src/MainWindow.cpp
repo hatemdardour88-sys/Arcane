@@ -199,7 +199,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     m_darkTheme = m_themeMode == "System"
         ? QApplication::palette().color(QPalette::Window).lightness() < 128
         : m_themeMode != "Light";
-    m_requestBlocker = new BasicRequestBlocker(this);
+    m_requestBlocker = new BasicRequestBlocker;
     m_networkManager = new QNetworkAccessManager(this);
     QSettings privacySettings;
     m_requestBlocker->setEnabled(privacySettings.value("privacy/adBlockingEnabled", true).toBool());
@@ -659,6 +659,7 @@ void MainWindow::cleanupPrivateSession()
     }
     QWebEngineProfile *profile = m_privateProfile;
     m_privateProfile = nullptr;
+    m_privateRequestBlocker = nullptr;
     profile->cookieStore()->deleteAllCookies();
     profile->clearHttpCache();
     profile->deleteLater();
@@ -718,7 +719,10 @@ void MainWindow::toggleSplitView()
     if (page->property("privateMode").toBool()) {
         if (!m_privateProfile) {
             m_privateProfile = new QWebEngineProfile(this);
-            m_privateProfile->setUrlRequestInterceptor(m_requestBlocker);
+            m_privateRequestBlocker = new BasicRequestBlocker;
+            m_privateRequestBlocker->setEnabled(QSettings().value("privacy/adBlockingEnabled", true).toBool());
+            if (!m_filterCache.isEmpty()) m_privateRequestBlocker->replaceFilterList(m_filterCache);
+            m_privateProfile->setUrlRequestInterceptor(m_privateRequestBlocker);
             connect(m_privateProfile, &QWebEngineProfile::downloadRequested, this,
                 [this](QWebEngineDownloadRequest *download) { handleDownload(download, true); });
         }
@@ -811,7 +815,10 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
     if (privateMode) {
         if (!m_privateProfile) {
             m_privateProfile = new QWebEngineProfile(this); // Off-the-record profile.
-            m_privateProfile->setUrlRequestInterceptor(m_requestBlocker);
+            m_privateRequestBlocker = new BasicRequestBlocker;
+            m_privateRequestBlocker->setEnabled(QSettings().value("privacy/adBlockingEnabled", true).toBool());
+            if (!m_filterCache.isEmpty()) m_privateRequestBlocker->replaceFilterList(m_filterCache);
+            m_privateProfile->setUrlRequestInterceptor(m_privateRequestBlocker);
             connect(m_privateProfile, &QWebEngineProfile::downloadRequested, this,
                 [this](QWebEngineDownloadRequest *download) { handleDownload(download, true); });
         }
@@ -1769,6 +1776,7 @@ void MainWindow::loadFilterLists()
         m_filterCache = QString::fromUtf8(cache.readAll());
         cache.close();
         m_requestBlocker->replaceFilterList(m_filterCache);
+        if (m_privateRequestBlocker) m_privateRequestBlocker->replaceFilterList(m_filterCache);
     }
 
     QSettings settings;
@@ -1805,6 +1813,7 @@ void MainWindow::loadFilterLists()
                 !m_filterUpdateBuffer.trimmed().isEmpty()) {
                 m_filterCache = m_filterUpdateBuffer;
                 m_requestBlocker->replaceFilterList(m_filterCache);
+                if (m_privateRequestBlocker) m_privateRequestBlocker->replaceFilterList(m_filterCache);
                 QFile output(cachePath);
                 if (output.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
                     output.write(m_filterCache.toUtf8());
@@ -1925,6 +1934,7 @@ void MainWindow::showPrivacySettings()
         QSettings s;
         s.setValue("privacy/adBlockingEnabled", enabled);
         if (m_requestBlocker) m_requestBlocker->setEnabled(enabled);
+        if (m_privateRequestBlocker) m_privateRequestBlocker->setEnabled(enabled);
     });
     connect(update, &QPushButton::clicked, &dialog, [this, status] {
         QSettings s;
