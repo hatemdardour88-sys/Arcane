@@ -5,6 +5,7 @@
 #include <QPair>
 #include <QVector>
 #include <QTimer>
+#include <QPointer>
 
 class QLineEdit;
 class QComboBox;
@@ -44,6 +45,7 @@ private:
     QVector<QPair<QUrl, QString>> m_closedTabs;
     QTimer *m_memoryPolicyTimer = nullptr;
     QWebEngineProfile *m_privateProfile = nullptr;
+    QVector<QPointer<QWebEngineDownloadRequest>> m_activeDownloads;
     BasicRequestBlocker *m_requestBlocker = nullptr;
     QNetworkAccessManager *m_networkManager = nullptr;
     int m_pendingFilterReplies = 0;
