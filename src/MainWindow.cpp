@@ -1287,6 +1287,101 @@ void MainWindow::switchWorkspace(const QString &name)
     applyMemoryPolicy();
 }
 
+
+void MainWindow::manageWorkspaces()
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle("Manage workspaces");
+    dialog.resize(420, 360);
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *list = new QListWidget(&dialog);
+    auto *buttons = new QHBoxLayout;
+    auto *add = new QPushButton("New", &dialog);
+    auto *rename = new QPushButton("Rename", &dialog);
+    auto *remove = new QPushButton("Delete", &dialog);
+    buttons->addWidget(add); buttons->addWidget(rename); buttons->addWidget(remove);
+    layout->addWidget(list, 1); layout->addLayout(buttons);
+    auto refresh = [&] {
+        list->clear();
+        for (int i = 0; i < m_workspaceSelector->count(); ++i)
+            list->addItem(m_workspaceSelector->itemText(i));
+        const int current = m_workspaceSelector->findText(m_currentWorkspace);
+        if (current >= 0) list->setCurrentRow(current);
+    };
+    refresh();
+    connect(add, &QPushButton::clicked, &dialog, [&] {
+        bool ok = false;
+        const QString name = QInputDialog::getText(&dialog, "New workspace", "Workspace name:",
+            QLineEdit::Normal, QString(), &ok).trimmed();
+        if (!ok || name.isEmpty()) return;
+        if (m_workspaceSelector->findText(name, Qt::MatchFixedString) >= 0) {
+            QMessageBox::information(&dialog, "Already exists", "A workspace with that name already exists.");
+            return;
+        }
+        m_workspaceSelector->addItem(name);
+        QSettings settings;
+        QStringList names = settings.value("browser/workspaces").toStringList();
+        names.append(name);
+        settings.setValue("browser/workspaces", names);
+        m_workspaceSelector->setCurrentText(name);
+        refresh();
+    });
+    connect(rename, &QPushButton::clicked, &dialog, [&] {
+        const int row = list->currentRow();
+        if (row < 0 || row >= m_workspaceSelector->count()) return;
+        const QString oldName = m_workspaceSelector->itemText(row);
+        bool ok = false;
+        const QString newName = QInputDialog::getText(&dialog, "Rename workspace", "New name:",
+            QLineEdit::Normal, oldName, &ok).trimmed();
+        if (!ok || newName.isEmpty() || newName == oldName) return;
+        if (m_workspaceSelector->findText(newName, Qt::MatchFixedString) >= 0) {
+            QMessageBox::information(&dialog, "Already exists", "A workspace with that name already exists.");
+            return;
+        }
+        m_workspaceSelector->setItemText(row, newName);
+        for (int i = 0; i < m_tabs->count(); ++i) {
+            QWidget *tab = m_tabs->widget(i);
+            if (tab && tab->property("workspace").toString() == oldName)
+                tab->setProperty("workspace", newName);
+        }
+        if (m_currentWorkspace == oldName) m_currentWorkspace = newName;
+        QSettings settings;
+        QStringList names = settings.value("browser/workspaces").toStringList();
+        names.replaceInStrings(oldName, newName);
+        settings.setValue("browser/workspaces", names);
+        if (settings.value("browser/currentWorkspace").toString() == oldName)
+            settings.setValue("browser/currentWorkspace", newName);
+        refresh();
+        switchWorkspace(m_currentWorkspace);
+    });
+    connect(remove, &QPushButton::clicked, &dialog, [&] {
+        const int row = list->currentRow();
+        if (row < 0 || row >= m_workspaceSelector->count()) return;
+        if (m_workspaceSelector->count() <= 1) {
+            QMessageBox::information(&dialog, "Workspace required", "ARCANE must keep at least one workspace.");
+            return;
+        }
+        const QString name = m_workspaceSelector->itemText(row);
+        if (QMessageBox::question(&dialog, "Delete workspace",
+            "Delete " + name + "? Its tabs will be moved to another workspace.") != QMessageBox::Yes) return;
+        const QString target = m_workspaceSelector->itemText(row == 0 ? 1 : 0);
+        for (int i = 0; i < m_tabs->count(); ++i) {
+            QWidget *tab = m_tabs->widget(i);
+            if (tab && tab->property("workspace").toString() == name)
+                tab->setProperty("workspace", target);
+        }
+        m_workspaceSelector->removeItem(row);
+        QStringList names = settings.value("browser/workspaces").toStringList();
+        names.removeAll(name);
+        settings.setValue("browser/workspaces", names);
+        if (m_currentWorkspace == name) m_currentWorkspace = target;
+        settings.setValue("browser/currentWorkspace", m_currentWorkspace);
+        refresh();
+        switchWorkspace(m_currentWorkspace);
+    });
+    dialog.exec();
+}
+
 void MainWindow::createWorkspace()
 {
     bool ok = false;
