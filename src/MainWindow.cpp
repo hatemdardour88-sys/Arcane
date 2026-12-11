@@ -377,30 +377,29 @@ void MainWindow::buildInterface()
             const QString prefix = (pinned ? "◆ " : "") +
                 (page->property("privateMode").toBool() ? QString("◉ ") : QString());
             m_tabs->setTabText(index, prefix + title);
-            if (pinned) {
-                int target = 0;
-                while (target < m_tabs->count() && m_tabs->widget(target)->property("pinned").toBool()) ++target;
-                bar->moveTab(index, target > index ? target - 1 : target);
-            } else {
-                int target = 0;
-                while (target < m_tabs->count() && m_tabs->widget(target)->property("pinned").toBool()) ++target;
-                bar->moveTab(index, target > index ? target - 1 : target);
-            }
+            int pinnedOthers = 0;
+            for (int i = 0; i < m_tabs->count(); ++i)
+                if (i != index && m_tabs->widget(i)->property("pinned").toBool()) ++pinnedOthers;
+            bar->moveTab(index, qMin(pinnedOthers, m_tabs->count() - 1));
         } else if (chosen == duplicateAction) {
             const auto views = page->findChildren<QWebEngineView *>();
             if (!views.isEmpty()) {
                 const QString workspace = page->property("workspace").toString();
                 const bool privateMode = page->property("privateMode").toBool();
                 const QUrl url = views.first()->url();
-                const QString previous = m_currentWorkspace;
-                m_currentWorkspace = workspace.isEmpty() ? previous : workspace;
+                if (!workspace.isEmpty() && m_workspaceSelector->currentText() != workspace) {
+                    if (m_workspaceSelector->findText(workspace) < 0)
+                        m_workspaceSelector->addItem(workspace);
+                    m_workspaceSelector->setCurrentText(workspace);
+                }
                 addTab(url, privateMode);
-                m_currentWorkspace = previous;
             }
         } else if (chosen == closeOthersAction) {
+            const QString retainedWorkspace = page->property("workspace").toString();
             for (int i = m_tabs->count() - 1; i >= 0; --i)
                 if (i != index) {
                     QWidget *other = m_tabs->widget(i);
+                    if (other && other->property("workspace").toString() != retainedWorkspace) continue;
                     const auto views = other ? other->findChildren<QWebEngineView *>() : QList<QWebEngineView *>();
                     if (views.isEmpty()) continue;
                     if (!other->property("privateMode").toBool()) {
