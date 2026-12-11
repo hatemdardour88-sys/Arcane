@@ -44,6 +44,7 @@ private:
     QString m_themeMode = "Dark";
     QVector<QPair<QUrl, QString>> m_closedTabs;
     QTimer *m_memoryPolicyTimer = nullptr;
+    QWebEngineProfile *m_regularProfile = nullptr;
     QWebEngineProfile *m_privateProfile = nullptr;
     QVector<QPointer<QWebEngineDownloadRequest>> m_activeDownloads;
     BasicRequestBlocker *m_requestBlocker = nullptr;
