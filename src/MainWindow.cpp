@@ -23,6 +23,10 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <QSet>
+#include <QWebEngineDesktopMediaRequest>
+#include <QWebEngineFullScreenRequest>
+#include <QWebEngineNewWindowRequest>
+#include <QListView>
 #include <QWebEnginePage>
 #include <QWebEngineProfile>
 #include <QWebEngineCookieStore>
@@ -144,7 +148,7 @@ void applySecureWebSettings(QWebEngineView *view)
     if (!view || !view->settings()) return;
     auto *settings = view->settings();
     settings->setAttribute(QWebEngineSettings::PluginsEnabled, false);
-    settings->setAttribute(QWebEngineSettings::JavascriptCanOpenWindows, false);
+    settings->setAttribute(QWebEngineSettings::JavascriptCanOpenWindows, true);
     settings->setAttribute(QWebEngineSettings::JavascriptCanAccessClipboard, false);
     settings->setAttribute(QWebEngineSettings::LocalContentCanAccessFileUrls, false);
     settings->setAttribute(QWebEngineSettings::LocalContentCanAccessRemoteUrls, false);
@@ -153,6 +157,7 @@ void applySecureWebSettings(QWebEngineView *view)
     // and screen-capture access must still be mediated by per-site permission UI.
     settings->setAttribute(QWebEngineSettings::ScreenCaptureEnabled, true);
     settings->setAttribute(QWebEngineSettings::FullScreenSupportEnabled, true);
+    settings->setAttribute(QWebEngineSettings::NavigateOnDropEnabled, false);
 }
 
 QString newTabHtml(bool dark)
@@ -553,6 +558,81 @@ void MainWindow::closeEvent(QCloseEvent *event)
     QMainWindow::closeEvent(event);
 }
 
+
+void MainWindow::handleDesktopMediaRequest(const QWebEngineDesktopMediaRequest &request)
+{
+    QDialog dialog(this);
+    dialog.setWindowTitle("Choose what to share");
+    dialog.resize(560, 420);
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *tabs = new QTabWidget(&dialog);
+    auto *screens = new QListView(tabs);
+    auto *windows = new QListView(tabs);
+    screens->setModel(request.screensModel());
+    windows->setModel(request.windowsModel());
+    tabs->addTab(screens, "Entire screen");
+    tabs->addTab(windows, "Application window");
+    auto *notice = new QLabel(
+        "Only the screen or window you select will be shared with this website. You can stop sharing from the website or browser.",
+        &dialog);
+    notice->setWordWrap(true);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    buttons->button(QDialogButtonBox::Ok)->setText("Share selected source");
+    layout->addWidget(notice);
+    layout->addWidget(tabs, 1);
+    layout->addWidget(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    if (dialog.exec() != QDialog::Accepted) {
+        request.cancel();
+        return;
+    }
+    const QModelIndex selected = tabs->currentIndex() == 0
+        ? screens->currentIndex() : windows->currentIndex();
+    if (!selected.isValid()) {
+        request.cancel();
+        return;
+    }
+    if (tabs->currentIndex() == 0) request.selectScreen(selected);
+    else request.selectWindow(selected);
+}
+
+void MainWindow::handleFullScreenRequest(QWebEngineFullScreenRequest request)
+{
+    if (!request.toggleOn()) {
+        request.accept();
+        showNormal();
+        return;
+    }
+    const QString origin = request.origin().host();
+    const auto answer = QMessageBox::question(this, "Enter full screen",
+        (origin.isEmpty() ? QString("This website") : origin) +
+        " is requesting full-screen mode. Allow it?",
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (answer == QMessageBox::Yes) {
+        request.accept();
+        showFullScreen();
+    } else {
+        request.reject();
+    }
+}
+
+void MainWindow::handleNewWindowRequest(QWebEngineNewWindowRequest &request, QWidget *sourceTab)
+{
+    // Ignore script-created popups without a direct user gesture.
+    if (!request.isUserInitiated() || !sourceTab) return;
+    const QUrl target = request.requestedUrl();
+    if (!target.isValid() ||
+        (target.scheme() != "http" && target.scheme() != "https" && target.scheme() != "about"))
+        return;
+    const QString workspace = sourceTab->property("workspace").toString();
+    if (!workspace.isEmpty() && m_workspaceSelector->currentText() != workspace)
+        m_workspaceSelector->setCurrentText(workspace);
+    addTab(QUrl("arcane://newtab"), sourceTab->property("privateMode").toBool());
+    if (QWebEngineView *destination = currentView())
+        request.openIn(destination->page());
+}
+
 void MainWindow::cleanupPrivateSession()
 {
     if (!m_privateProfile) return;
@@ -628,6 +708,12 @@ void MainWindow::toggleSplitView()
         secondary->setPage(new QWebEnginePage(m_privateProfile, secondary));
     }
     applySecureWebSettings(secondary);
+    connect(secondary->page(), &QWebEnginePage::fullScreenRequested, this,
+        [this](QWebEngineFullScreenRequest request) { handleFullScreenRequest(request); });
+    connect(secondary->page(), &QWebEnginePage::desktopMediaRequested, this,
+        [this](const QWebEngineDesktopMediaRequest &request) { handleDesktopMediaRequest(request); });
+    connect(secondary->page(), &QWebEnginePage::newWindowRequested, this,
+        [this, page](QWebEngineNewWindowRequest &request) { handleNewWindowRequest(request, page); });
     connect(secondary->page(), &QWebEnginePage::featurePermissionRequested, this,
         [this, page, webPage = secondary->page()](const QUrl &origin, QWebEnginePage::Feature feature) {
             QString featureName = "this capability";
@@ -715,6 +801,12 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
         view->setPage(new QWebEnginePage(m_privateProfile, view));
     }
     applySecureWebSettings(view);
+    connect(view->page(), &QWebEnginePage::fullScreenRequested, this,
+        [this](QWebEngineFullScreenRequest request) { handleFullScreenRequest(request); });
+    connect(view->page(), &QWebEnginePage::desktopMediaRequested, this,
+        [this](const QWebEngineDesktopMediaRequest &request) { handleDesktopMediaRequest(request); });
+    connect(view->page(), &QWebEnginePage::newWindowRequested, this,
+        [this, page](QWebEngineNewWindowRequest &request) { handleNewWindowRequest(request, page); });
     connect(view->page(), &QWebEnginePage::featurePermissionRequested, this,
         [this, page, webPage = view->page()](const QUrl &origin, QWebEnginePage::Feature feature) {
             QString featureName = "this capability";
