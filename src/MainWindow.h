@@ -45,6 +45,8 @@ private:
     QNetworkAccessManager *m_networkManager = nullptr;
     int m_pendingFilterReplies = 0;
     QString m_filterCache;
+    QString m_filterUpdateBuffer;
+    bool m_filterUpdateHadError = false;
 
     void buildInterface();
     void addTab(const QUrl &url = QUrl("arcane://newtab"), bool privateMode = false);
@@ -68,6 +70,7 @@ private:
     void manageWorkspaces();
     void manageSitePermissions();
     void showPrivacySettings();
+    void customizeHomePage();
     void loadFilterLists();
     void showFirstRunTutorial();
     void switchWorkspace(const QString &name);
