@@ -10,23 +10,22 @@
 - Side-by-side Split View with independent panes.
 - Dark, light, and system appearance modes.
 - Private tabs using a separate off-the-record WebEngine profile. Private browsing history, recently closed tabs, bookmark URLs, and download-list entries are not persisted; the temporary profile is cleared when its last private tab closes.
-- A starter native request-blocking list applied to regular and private profiles. This is **not yet a complete EasyList/AdGuard-class blocker**.
-- Website permission prompts for camera, microphone, location, notifications, and screen sharing.
-- Local notes manager with create, edit, and delete.
-- Persistent bookmarks and browsing history.
-- Download destination prompts and a local download list.
-- Persistent workspaces with workspace-scoped tabs.
-- First-run feature tour.
-- HTML bookmark-file import.
+- Native domain-based request blocking in regular and private profiles, with EasyList/EasyPrivacy update and local cache. Advanced cosmetic and full ABP syntax are not supported; this is **not a complete EasyList/AdGuard-class blocker**.
+- Website permission prompts, origin-scoped saved decisions, and a permission review/revocation center. Private-mode decisions remain session-only.
+- Notes with autosave, folders, search, pinning, and website association.
+- Bookmarks with folders, search, add/remove, and HTML import.
+- Searchable browsing history with individual and full deletion.
+- Download destination prompts, active-download cancellation, and a local download list.
+- Workspaces with create, rename, delete, and workspace-scoped tabs.
+- First-run feature tour with replay.
+- Browser-data import for bookmarks/history from supported Chrome, Edge, Brave, Opera, and Firefox profiles. Passwords, cookies, and active sessions are not imported.
+- Customizable new-tab shortcuts and regular-session restoration, including Split View panes.
 
 ## Still required before a full release
 
-- Full ad/tracker filter-list support, update and exception controls.
-- Full browser migration from Chrome, Edge, Firefox, Brave, and Opera, including category previews and supported history/settings import.
-- A complete site-permission center with per-site review and revocation.
-- Notes autosave, folders, search, pinning, and website association.
-- Workspace rename/delete, pinned tabs, and richer tab organization.
-- More extensive WebRTC compatibility testing across calling websites; support depends on each website's own web client.
+- A maintained, fully compatible content-blocking engine with complete ABP syntax, cosmetic filtering, and per-site exceptions.
+- Import preview, broader settings migration, and additional browser-profile compatibility testing.
+- More extensive WebRTC compatibility testing across calling websites and devices; support depends on each website's own web client.
 - Security review, automated regression tests, crash handling, accessibility review, and performance measurements.
 - A verified Windows installer build. The installer workflow exists, but no installer should be considered ready until CI succeeds and the artifact is checked.
 
