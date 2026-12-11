@@ -108,7 +108,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     setMinimumSize(900, 600);
     auto *regularProfile = QWebEngineProfile::defaultProfile();
     regularProfile->setUrlRequestInterceptor(new BasicRequestBlocker(this));
-    connect(regularProfile, &QWebEngineProfile::downloadRequested, this, &MainWindow::handleDownload);
+    connect(regularProfile, &QWebEngineProfile::downloadRequested, this,
+        [this](QWebEngineDownloadRequest *download) { handleDownload(download, false); });
     buildInterface();
     setTheme(m_darkTheme);
     addTab();
@@ -251,6 +252,7 @@ void MainWindow::buildInterface()
         }
         m_tabs->removeTab(index);
         if (page) page->deleteLater();
+        cleanupPrivateSession();
         if (m_tabs->count() == 0) addTab();
     });
     connect(m_tabs, &QTabWidget::currentChanged, this, [this] { updateAddressBar(); applyMemoryPolicy(); });
@@ -294,6 +296,7 @@ void MainWindow::closeCurrentTab()
     }
     m_tabs->removeTab(index);
     if (page) page->deleteLater();
+    cleanupPrivateSession();
     if (m_tabs->count() == 0) addTab();
 }
 
@@ -314,6 +317,21 @@ QWebEngineView *MainWindow::currentView() const
     }
     const auto views = page->findChildren<QWebEngineView *>();
     return views.isEmpty() ? nullptr : views.first();
+}
+
+
+void MainWindow::cleanupPrivateSession()
+{
+    if (!m_privateProfile) return;
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        QWidget *tab = m_tabs->widget(i);
+        if (tab && tab->property("privateMode").toBool()) return;
+    }
+    QWebEngineProfile *profile = m_privateProfile;
+    m_privateProfile = nullptr;
+    profile->cookieStore()->deleteAllCookies();
+    profile->clearHttpCache();
+    profile->deleteLater();
 }
 
 void MainWindow::applyMemoryPolicy()
@@ -405,7 +423,8 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
         if (!m_privateProfile) {
             m_privateProfile = new QWebEngineProfile(this); // Off-the-record profile.
             m_privateProfile->setUrlRequestInterceptor(new BasicRequestBlocker(this));
-            connect(m_privateProfile, &QWebEngineProfile::downloadRequested, this, &MainWindow::handleDownload);
+            connect(m_privateProfile, &QWebEngineProfile::downloadRequested, this,
+                [this](QWebEngineDownloadRequest *download) { handleDownload(download, true); });
         }
         view->setPage(new QWebEnginePage(m_privateProfile, view));
     }
@@ -695,7 +714,7 @@ void MainWindow::showHistoryManager()
 }
 
 
-void MainWindow::handleDownload(QWebEngineDownloadRequest *download)
+void MainWindow::handleDownload(QWebEngineDownloadRequest *download, bool privateMode)
 {
     if (!download) return;
     const QString suggested = download->suggestedFileName();
@@ -710,13 +729,15 @@ void MainWindow::handleDownload(QWebEngineDownloadRequest *download)
     download->setDownloadDirectory(fileInfo.absolutePath());
     download->setDownloadFileName(fileInfo.fileName());
     connect(download, &QWebEngineDownloadRequest::stateChanged, this,
-        [this, download, target](QWebEngineDownloadRequest::DownloadState state) {
+        [this, download, target, privateMode](QWebEngineDownloadRequest::DownloadState state) {
             if (state == QWebEngineDownloadRequest::DownloadCompleted) {
-                QSettings settings;
-                QVariantList items = settings.value("browser/downloads").toList();
-                items.prepend(QVariantMap{{"path", target}, {"date", QDateTime::currentDateTime().toString(Qt::ISODate)}});
-                while (items.size() > 300) items.removeLast();
-                settings.setValue("browser/downloads", items);
+                if (!privateMode) {
+                    QSettings settings;
+                    QVariantList items = settings.value("browser/downloads").toList();
+                    items.prepend(QVariantMap{{"path", target}, {"date", QDateTime::currentDateTime().toString(Qt::ISODate)}});
+                    while (items.size() > 300) items.removeLast();
+                    settings.setValue("browser/downloads", items);
+                }
                 statusBar()->showMessage("Download completed: " + QFileInfo(target).fileName(), 5000);
             } else if (state == QWebEngineDownloadRequest::DownloadInterrupted) {
                 statusBar()->showMessage("Download interrupted", 5000);
