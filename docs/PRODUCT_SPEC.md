@@ -134,6 +134,20 @@ Keep browser-engine callbacks isolated from UI-thread work. Use asynchronous mes
 - Never collect browsing data for analytics by default.
 - No silent upload or cloud synchronization.
 - Protect local profile data with appropriate Windows permissions and secure storage for secrets.
+- Preserve Chromium/Qt WebEngine sandboxing; never launch with sandbox-disabling flags in production.
+- Keep Qt and Qt WebEngine on supported security updates; define a prompt, signed update channel before public release.
+- Reject invalid TLS certificates by default; never add a click-through certificate-error bypass.
+- Block mixed active content and disable insecure content execution.
+- Disable legacy plugins, unrestricted clipboard access, web-triggered window creation, local-file access from local web content, and screen capture by default unless a feature has a justified permission flow.
+- Gate camera, microphone, location, notifications, clipboard, pop-ups, downloads, and fullscreen behind explicit per-site permission decisions; default to deny where practical and provide revocation controls.
+- Keep regular and private sessions on separate browser profiles and storage. Never share cookies, cache, service workers, or permissions between them.
+- Validate external protocol launches and downloads; require user confirmation before opening external applications or executable files.
+- Treat every website, download, bookmark, imported file, and extension-like integration as untrusted input.
+- Use a strict Content Security Policy for ARCANE-owned internal pages; do not interpolate untrusted data into HTML or JavaScript.
+- Restrict privileged native functionality to trusted ARCANE-owned pages; ordinary websites must not receive native bridges or filesystem access.
+- Apply Chromium Safe Browsing / reputation checks where supported and disclose any network lookups needed by the protection service.
+- Use signed installers and updates, verify signatures before installation, and protect update metadata against tampering.
+- Add automated security tests for navigation, permissions, profile isolation, downloads, TLS failures, and internal-page injection.
 - Never write passwords or tokens to logs.
 - Validate imported files and treat their contents as untrusted input.
 - Keep private profile storage separate from regular profile storage.
@@ -173,7 +187,7 @@ Keep browser-engine callbacks isolated from UI-thread work. Use asynchronous mes
 
 The first public MVP is not complete until it can:
 - Launch reliably on a clean supported Windows installation.
-- Render ordinary modern websites through CEF.
+- Render ordinary modern websites through Qt WebEngine.
 - Navigate between multiple tabs.
 - Persist regular-profile bookmarks and settings.
 - Provide a working native ad/tracker blocking baseline in both regular and private sessions.
@@ -186,7 +200,7 @@ The first public MVP is not complete until it can:
 ## 10. Open engineering decisions
 
 These must be resolved before implementation is treated as production-ready:
-- Exact Qt 6 and Qt WebEngine versions and Windows deployment strategy.
+- Exact Qt 6 and Qt WebEngine versions and Windows deployment strategy, including a security-update cadence.
 - Qt Widgets versus Qt Quick for the interface.
 - Qt WebEngine runtime deployment and Windows installer approach.
 - Filter-list sources, update mechanism, and licensing.
