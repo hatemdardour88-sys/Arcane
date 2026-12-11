@@ -731,7 +731,7 @@ void MainWindow::toggleSplitView()
     if (page->property("privateMode").toBool()) {
         if (!m_privateProfile) {
             m_privateProfile = new QWebEngineProfile(this);
-            m_privateRequestBlocker = new BasicRequestBlocker(this);
+            m_privateRequestBlocker = new BasicRequestBlocker(m_privateProfile);
             m_privateRequestBlocker->setEnabled(QSettings().value("privacy/adBlockingEnabled", true).toBool());
             if (!m_filterCache.isEmpty()) m_privateRequestBlocker->replaceFilterList(m_filterCache);
             m_privateProfile->setUrlRequestInterceptor(m_privateRequestBlocker);
@@ -1939,11 +1939,13 @@ void MainWindow::showPrivacySettings()
         ? "Last filter update: " + updated.toLocalTime().toString(Qt::LocalDateTime)
         : "Filter lists have not completed their first update yet.");
     auto *update = new QPushButton("Update filter lists now", &dialog);
+    auto *clearData = new QPushButton("Clear regular-profile cookies and cache", &dialog);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
     layout->addWidget(blocking);
     layout->addWidget(detail);
     layout->addWidget(status);
     layout->addWidget(update);
+    layout->addWidget(clearData);
     layout->addStretch();
     layout->addWidget(buttons);
     connect(blocking, &QCheckBox::toggled, &dialog, [this](bool enabled) {
@@ -1958,6 +1960,16 @@ void MainWindow::showPrivacySettings()
         m_filterCache.clear();
         loadFilterLists();
         status->setText("Filter lists update requested. The cached rules remain available until new lists arrive.");
+    });
+    connect(clearData, &QPushButton::clicked, &dialog, [this, &dialog] {
+        if (QMessageBox::question(&dialog, "Clear website data",
+            "Remove stored cookies and cached files for the regular browser profile? You may be signed out of websites.") != QMessageBox::Yes)
+            return;
+        if (m_regularProfile) {
+            m_regularProfile->cookieStore()->deleteAllCookies();
+            m_regularProfile->clearHttpCache();
+        }
+        statusBar()->showMessage("Regular-profile cookies and cache cleared.", 4000);
     });
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::accept);
     dialog.exec();
