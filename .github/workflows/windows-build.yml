@@ -42,9 +42,35 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel
 
-      - name: Upload executable
+      - name: Deploy Qt runtime
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          windeployqt --release --compiler-runtime --no-translations --dir dist build/arcane.exe
+          if ($LASTEXITCODE -ne 0) { throw "Qt runtime deployment failed" }
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup installation failed" }
+
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging/arcane.iss
+          if ($LASTEXITCODE -ne 0) { throw "ARCANE installer creation failed" }
+
+      - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
-          name: ARCANE-Windows-build
-          path: build/arcane.exe
+          name: ARCANE-Windows-Installer
+          path: dist/installer/ARCANE-Setup-0.1.0.exe
+          if-no-files-found: error
+
+      - name: Upload portable application
+        uses: actions/upload-artifact@v4
+        with:
+          name: ARCANE-Windows-Portable
+          path: dist/
           if-no-files-found: error
