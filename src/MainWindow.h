@@ -6,6 +6,7 @@
 #include <QVector>
 #include <QTimer>
 #include <QPointer>
+#include <QWebEngineDownloadRequest>
 
 class QLineEdit;
 class QComboBox;
@@ -14,7 +15,6 @@ class QToolButton;
 class QWidget;
 class QWebEngineView;
 class QWebEngineProfile;
-class QWebEngineDownloadRequest;
 class QCloseEvent;
 class QWebEngineNewWindowRequest;
 class QWebEngineFullScreenRequest;
