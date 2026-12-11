@@ -838,7 +838,7 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
             default: break;
             }
             QSettings permissionSettings;
-            const QString decisionKey = "sitePermissions/" + origin.host().toLower() +
+            const QString decisionKey = "sitePermissions/" + origin.toString(QUrl::FullyEncoded) +
                 "/" + QString::number(static_cast<int>(feature));
             const bool privateMode = page->property("privateMode").toBool();
             bool granted = false;
