@@ -55,7 +55,8 @@ void MainWindow::buildInterface()
 
     m_sidebar = new QWidget(m_central);
     m_sidebar->setObjectName("sidebar");
-    m_sidebar->setFixedWidth(224);
+    m_sidebar->setMinimumWidth(224);
+    m_sidebar->setMaximumWidth(224);
     auto *side = new QVBoxLayout(m_sidebar);
     side->setContentsMargins(16, 20, 12, 16);
     side->setSpacing(10);
@@ -260,6 +261,7 @@ void MainWindow::toggleSidebar()
 {
     const int start = m_sidebar->width();
     const int end = start > 80 ? 0 : 224;
+    if (end > 0) m_sidebar->setVisible(true);
     auto *animation = new QPropertyAnimation(m_sidebar, "minimumWidth", this);
     animation->setDuration(180);
     animation->setStartValue(start);
@@ -270,8 +272,8 @@ void MainWindow::toggleSidebar()
     maximum->setEndValue(end);
     connect(animation, &QPropertyAnimation::finished, this, [this, end] {
         m_sidebar->setVisible(end != 0);
-        if (end == 0) m_sidebar->setFixedWidth(0);
-        else m_sidebar->setFixedWidth(224);
+        m_sidebar->setMinimumWidth(end);
+        m_sidebar->setMaximumWidth(end);
     });
     animation->start(QAbstractAnimation::DeleteWhenStopped);
     maximum->start(QAbstractAnimation::DeleteWhenStopped);
