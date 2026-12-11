@@ -1031,6 +1031,11 @@ void MainWindow::recordHistory(const QUrl &url, const QString &title, bool priva
 
 void MainWindow::showNotesManager()
 {
+    QWidget *activeTab = m_tabs ? m_tabs->currentWidget() : nullptr;
+    if (activeTab && activeTab->property("privateMode").toBool()) {
+        statusBar()->showMessage("Notes are disabled in private tabs to prevent saving private-session content.", 4500);
+        return;
+    }
     QSettings settings;
     QVariantList notes = settings.value("browser/notes").toList();
     QDialog dialog(this);
@@ -1284,7 +1289,9 @@ void MainWindow::showBookmarksManager()
         if (!list->currentItem()) return;
         const int row = list->currentItem()->data(Qt::UserRole).toInt();
         if (row < 0 || row >= bookmarks.size()) return;
-        addTab(QUrl(bookmarks[row].toMap().value("url").toString()));
+        const QWidget *activeTab = m_tabs ? m_tabs->currentWidget() : nullptr;
+        const bool privateMode = activeTab && activeTab->property("privateMode").toBool();
+        addTab(QUrl(bookmarks[row].toMap().value("url").toString()), privateMode);
     };
     connect(open, &QPushButton::clicked, &dialog, openSelected);
     connect(list, &QListWidget::itemDoubleClicked, &dialog, [openSelected](QListWidgetItem *) { openSelected(); });
@@ -1338,8 +1345,11 @@ void MainWindow::showHistoryManager()
     auto openSelected = [&] {
         if (!list->currentItem()) return;
         const int index = list->currentItem()->data(Qt::UserRole).toInt();
-        if (index >= 0 && index < history.size())
-            addTab(QUrl(history[index].toMap().value("url").toString()));
+        if (index >= 0 && index < history.size()) {
+            const QWidget *activeTab = m_tabs ? m_tabs->currentWidget() : nullptr;
+            const bool privateMode = activeTab && activeTab->property("privateMode").toBool();
+            addTab(QUrl(history[index].toMap().value("url").toString()), privateMode);
+        }
     };
     connect(open, &QPushButton::clicked, &dialog, openSelected);
     connect(list, &QListWidget::itemDoubleClicked, &dialog, [openSelected](QListWidgetItem *) { openSelected(); });
