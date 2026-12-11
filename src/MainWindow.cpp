@@ -19,6 +19,14 @@
 #include <QWebEngineUrlRequestInterceptor>
 #include <QWebEngineUrlRequestInfo>
 #include <QMessageBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QListWidget>
+#include <QTextEdit>
+#include <QInputDialog>
+#include <QSettings>
+#include <QDateTime>
+#include <QFormLayout>
 #include <QStatusBar>
 #include <QWebEngineSettings>
 #include <QWebEngineView>
@@ -137,12 +145,12 @@ void MainWindow::buildInterface()
         side->addWidget(button);
     }
     connect(home, &QPushButton::clicked, this, [this] { addTab(); });
-    connect(notes, &QPushButton::clicked, this, [this] {
-        statusBar()->showMessage("Notes are planned for the next implementation phase.", 3500);
-    });
-    connect(bookmarks, &QPushButton::clicked, this, [this] {
-        statusBar()->showMessage("Bookmarks are planned for the next implementation phase.", 3500);
-    });
+    connect(notes, &QPushButton::clicked, this, &MainWindow::showNotesManager);
+    connect(bookmarks, &QPushButton::clicked, this, &MainWindow::showBookmarksManager);
+    auto *history = new QPushButton("◷   History", m_sidebar);
+    history->setObjectName("navItem");
+    side->insertWidget(side->indexOf(home) + 3, history);
+    connect(history, &QPushButton::clicked, this, &MainWindow::showHistoryManager);
     side->addStretch();
 
     auto *theme = new QPushButton("◐   Toggle appearance", m_sidebar);
@@ -392,13 +400,17 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
     pageLayout->addWidget(view, 1);
     connect(view, &QWebEngineView::titleChanged, this, [this, view](const QString &title) {
         const int index = m_tabs->indexOf(view->parentWidget());
+        if (index >= 0 && view->url().scheme() != "arcane")
+            recordHistory(view->url(), title, view->parentWidget()->property("privateMode").toBool());
         if (index >= 0) {
             const bool isPrivate = view->parentWidget()->property("privateMode").toBool();
             m_tabs->setTabText(index, (isPrivate ? "◉ " : "") + (title.isEmpty() ? QString("New tab") : title.left(20)));
         }
     });
-    connect(view, &QWebEngineView::urlChanged, this, [this, view](const QUrl &) {
+    connect(view, &QWebEngineView::urlChanged, this, [this, view](const QUrl &url) {
         if (view == currentView()) updateAddressBar();
+        if (url.isValid() && !url.scheme().isEmpty())
+            recordHistory(url, view->title(), view->parentWidget()->property("privateMode").toBool());
     });
     connect(view, &QWebEngineView::loadProgress, this, [this, view](int progress) {
         if (view == currentView() && progress == 100) updateAddressBar();
@@ -477,6 +489,171 @@ QTabBar::tab:selected{background:%2;color:%3}
 QTabBar::tab:hover{background:%5}
 QStatusBar{background:%2;color:%4}
 )").arg(bg,panel,text,muted,hover,hover,border));
+}
+
+
+void MainWindow::recordHistory(const QUrl &url, const QString &title, bool privateMode)
+{
+    if (privateMode || !url.isValid() || url.scheme() == "arcane" ||
+        (url.scheme() != "http" && url.scheme() != "https")) return;
+    QSettings settings;
+    QVariantList history = settings.value("browser/history").toList();
+    QVariantMap entry;
+    entry["url"] = url.toString();
+    entry["title"] = title.isEmpty() ? url.host() : title;
+    entry["visited"] = QDateTime::currentDateTime().toString(Qt::ISODate);
+    if (!history.isEmpty() && history.last().toMap().value("url").toString() == entry["url"].toString())
+        history.removeLast();
+    history.append(entry);
+    while (history.size() > 2000) history.removeFirst();
+    settings.setValue("browser/history", history);
+}
+
+void MainWindow::showNotesManager()
+{
+    QSettings settings;
+    QVariantList notes = settings.value("browser/notes").toList();
+    QDialog dialog(this);
+    dialog.setWindowTitle("ARCANE Notes");
+    dialog.resize(760, 480);
+    auto *layout = new QHBoxLayout(&dialog);
+    auto *list = new QListWidget(&dialog);
+    auto *editorPanel = new QWidget(&dialog);
+    auto *editorLayout = new QVBoxLayout(editorPanel);
+    auto *editor = new QTextEdit(editorPanel);
+    editor->setPlaceholderText("Write a note…");
+    auto *title = new QLineEdit(editorPanel);
+    title->setPlaceholderText("Note title");
+    auto *buttons = new QHBoxLayout;
+    auto *add = new QPushButton("New", editorPanel);
+    auto *save = new QPushButton("Save", editorPanel);
+    auto *remove = new QPushButton("Delete", editorPanel);
+    buttons->addWidget(add); buttons->addWidget(save); buttons->addWidget(remove);
+    editorLayout->addWidget(title);
+    editorLayout->addWidget(editor, 1);
+    editorLayout->addLayout(buttons);
+    layout->addWidget(list, 1);
+    layout->addWidget(editorPanel, 3);
+    int selected = -1;
+    auto refresh = [&] {
+        list->clear();
+        for (const QVariant &item : notes)
+            list->addItem(item.toMap().value("title").toString());
+    };
+    refresh();
+    connect(list, &QListWidget::currentRowChanged, &dialog, [&](int row) {
+        selected = row;
+        if (row >= 0 && row < notes.size()) {
+            const QVariantMap note = notes[row].toMap();
+            title->setText(note.value("title").toString());
+            editor->setPlainText(note.value("body").toString());
+        } else { title->clear(); editor->clear(); }
+    });
+    connect(add, &QPushButton::clicked, &dialog, [&] {
+        notes.append(QVariantMap{{"title", "Untitled note"}, {"body", ""}, {"url", currentView() ? currentView()->url().toString() : ""}});
+        refresh();
+        list->setCurrentRow(notes.size() - 1);
+        title->setFocus(); title->selectAll();
+    });
+    connect(save, &QPushButton::clicked, &dialog, [&] {
+        if (selected < 0 || selected >= notes.size()) return;
+        QVariantMap note = notes[selected].toMap();
+        note["title"] = title->text().trimmed().isEmpty() ? "Untitled note" : title->text().trimmed();
+        note["body"] = editor->toPlainText();
+        notes[selected] = note;
+        settings.setValue("browser/notes", notes);
+        refresh(); list->setCurrentRow(selected);
+    });
+    connect(remove, &QPushButton::clicked, &dialog, [&] {
+        if (selected < 0 || selected >= notes.size()) return;
+        notes.removeAt(selected);
+        settings.setValue("browser/notes", notes);
+        selected = -1; refresh(); title->clear(); editor->clear();
+    });
+    if (!notes.isEmpty()) list->setCurrentRow(0);
+    dialog.exec();
+    settings.setValue("browser/notes", notes);
+}
+
+void MainWindow::showBookmarksManager()
+{
+    QSettings settings;
+    QVariantList bookmarks = settings.value("browser/bookmarks").toList();
+    QDialog dialog(this);
+    dialog.setWindowTitle("ARCANE Bookmarks");
+    dialog.resize(600, 420);
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *list = new QListWidget(&dialog);
+    auto *buttons = new QHBoxLayout;
+    auto *add = new QPushButton("Bookmark current page", &dialog);
+    auto *open = new QPushButton("Open", &dialog);
+    auto *remove = new QPushButton("Remove", &dialog);
+    buttons->addWidget(add); buttons->addWidget(open); buttons->addWidget(remove);
+    layout->addWidget(list, 1); layout->addLayout(buttons);
+    auto refresh = [&] {
+        list->clear();
+        for (const QVariant &item : bookmarks) {
+            const QVariantMap b = item.toMap();
+            list->addItem(b.value("title").toString() + "  —  " + b.value("url").toString());
+        }
+    };
+    refresh();
+    connect(add, &QPushButton::clicked, &dialog, [&] {
+        QWebEngineView *view = currentView();
+        if (!view || !view->url().isValid() || view->url().scheme() == "arcane") return;
+        const QString title = view->title().isEmpty() ? view->url().host() : view->title();
+        for (const QVariant &item : bookmarks)
+            if (item.toMap().value("url").toString() == view->url().toString()) return;
+        bookmarks.append(QVariantMap{{"title", title}, {"url", view->url().toString()}});
+        settings.setValue("browser/bookmarks", bookmarks);
+        refresh(); list->setCurrentRow(list->count() - 1);
+    });
+    auto openSelected = [&] {
+        const int row = list->currentRow();
+        if (row < 0 || row >= bookmarks.size()) return;
+        addTab(QUrl(bookmarks[row].toMap().value("url").toString()));
+    };
+    connect(open, &QPushButton::clicked, &dialog, openSelected);
+    connect(list, &QListWidget::itemDoubleClicked, &dialog, [openSelected](QListWidgetItem *) { openSelected(); });
+    connect(remove, &QPushButton::clicked, &dialog, [&] {
+        const int row = list->currentRow();
+        if (row < 0 || row >= bookmarks.size()) return;
+        bookmarks.removeAt(row); settings.setValue("browser/bookmarks", bookmarks); refresh();
+    });
+    dialog.exec();
+    settings.setValue("browser/bookmarks", bookmarks);
+}
+
+void MainWindow::showHistoryManager()
+{
+    QSettings settings;
+    const QVariantList history = settings.value("browser/history").toList();
+    QDialog dialog(this);
+    dialog.setWindowTitle("ARCANE History");
+    dialog.resize(700, 460);
+    auto *layout = new QVBoxLayout(&dialog);
+    auto *list = new QListWidget(&dialog);
+    auto *buttons = new QHBoxLayout;
+    auto *open = new QPushButton("Open selected", &dialog);
+    auto *clear = new QPushButton("Clear history", &dialog);
+    buttons->addWidget(open); buttons->addWidget(clear);
+    layout->addWidget(list, 1); layout->addLayout(buttons);
+    for (auto it = history.crbegin(); it != history.crend(); ++it) {
+        const QVariantMap item = it->toMap();
+        auto *row = new QListWidgetItem(item.value("title").toString() + "  —  " + item.value("url").toString());
+        row->setData(Qt::UserRole, item.value("url"));
+        list->addItem(row);
+    }
+    auto openSelected = [&] {
+        if (list->currentItem()) addTab(QUrl(list->currentItem()->data(Qt::UserRole).toString()));
+    };
+    connect(open, &QPushButton::clicked, &dialog, openSelected);
+    connect(list, &QListWidget::itemDoubleClicked, &dialog, [openSelected](QListWidgetItem *) { openSelected(); });
+    connect(clear, &QPushButton::clicked, &dialog, [&] {
+        settings.remove("browser/history");
+        list->clear();
+    });
+    dialog.exec();
 }
 
 void MainWindow::toggleSidebar()
