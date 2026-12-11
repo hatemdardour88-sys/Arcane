@@ -15,6 +15,9 @@ class QWebEngineView;
 class QWebEngineProfile;
 class QWebEngineDownloadRequest;
 class QCloseEvent;
+class QWebEngineNewWindowRequest;
+class QWebEngineFullScreenRequest;
+class QWebEngineDesktopMediaRequest;
 class QNetworkAccessManager;
 class BasicRequestBlocker;
 
@@ -77,6 +80,9 @@ private:
     void createWorkspace();
     void handleDownload(QWebEngineDownloadRequest *download, bool privateMode = false);
     void cleanupPrivateSession();
+    void handleDesktopMediaRequest(const QWebEngineDesktopMediaRequest &request);
+    void handleFullScreenRequest(QWebEngineFullScreenRequest request);
+    void handleNewWindowRequest(QWebEngineNewWindowRequest &request, QWidget *sourceTab);
     void saveSession();
     bool restoreSession();
     void recordHistory(const QUrl &url, const QString &title, bool privateMode);
