@@ -7,6 +7,7 @@
 #include <QTimer>
 
 class QLineEdit;
+class QComboBox;
 class QTabWidget;
 class QToolButton;
 class QWidget;
@@ -26,6 +27,8 @@ private:
     QWidget *m_central = nullptr;
     QTabWidget *m_tabs = nullptr;
     QLineEdit *m_address = nullptr;
+    QComboBox *m_workspaceSelector = nullptr;
+    QString m_currentWorkspace = "Personal";
     QToolButton *m_themeButton = nullptr;
     bool m_darkTheme = true;
     QVector<QPair<QUrl, QString>> m_closedTabs;
@@ -50,6 +53,8 @@ private:
     void showDownloadsManager();
     void importBookmarksHtml();
     void showFirstRunTutorial();
+    void switchWorkspace(const QString &name);
+    void createWorkspace();
     void handleDownload(QWebEngineDownloadRequest *download);
     void recordHistory(const QUrl &url, const QString &title, bool privateMode);
     QUrl resolveInput(const QString &input) const;
