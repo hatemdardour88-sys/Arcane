@@ -642,7 +642,7 @@ void MainWindow::toggleSplitView()
             default: break;
             }
             QSettings permissionSettings;
-            const QString decisionKey = "sitePermissions/" + origin.host().toLower() +
+            const QString decisionKey = "sitePermissions/" + origin.toString(QUrl::FullyEncoded) +
                 "/" + QString::number(static_cast<int>(feature));
             const bool privateMode = page->property("privateMode").toBool();
             bool granted = false;
@@ -708,7 +708,7 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
     if (privateMode) {
         if (!m_privateProfile) {
             m_privateProfile = new QWebEngineProfile(this); // Off-the-record profile.
-            m_privateProfile->setUrlRequestInterceptor(new BasicRequestBlocker(this));
+            m_privateProfile->setUrlRequestInterceptor(m_requestBlocker);
             connect(m_privateProfile, &QWebEngineProfile::downloadRequested, this,
                 [this](QWebEngineDownloadRequest *download) { handleDownload(download, true); });
         }
@@ -1832,9 +1832,10 @@ void MainWindow::manageSitePermissions()
             bool ok = false;
             const int feature = rest.mid(slash + 1).toInt(&ok);
             if (!ok) continue;
-            const QString host = rest.left(slash);
+            const QUrl origin(rest.left(slash));
+            if (!origin.isValid() || origin.host().isEmpty()) continue;
             const bool allowed = settings.value(key).toBool();
-            auto *item = new QListWidgetItem(host + "  ·  " + featureName(feature) +
+            auto *item = new QListWidgetItem(origin.toString() + "  ·  " + featureName(feature) +
                 "  ·  " + (allowed ? "Allowed" : "Blocked"));
             item->setData(Qt::UserRole, key);
             list->addItem(item);
@@ -1846,12 +1847,12 @@ void MainWindow::manageSitePermissions()
         const QString rest = key.mid(QString("sitePermissions/").size());
         const int slash = rest.lastIndexOf('/');
         if (slash < 0) return;
-        const QString host = rest.left(slash);
+        const QUrl origin(rest.left(slash));
+        if (!origin.isValid() || origin.host().isEmpty()) return;
         bool ok = false;
         const int featureId = rest.mid(slash + 1).toInt(&ok);
         if (!ok) return;
         const auto feature = static_cast<QWebEnginePage::Feature>(featureId);
-        const QUrl origin("https://" + host);
         for (QWebEngineView *view : findChildren<QWebEngineView *>()) {
             if (view && view->page())
                 view->page()->setFeaturePermission(origin, feature, QWebEnginePage::PermissionDeniedByUser);
