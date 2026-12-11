@@ -432,13 +432,22 @@ void MainWindow::toggleSplitView()
             case QWebEnginePage::Notifications: featureName = "notifications"; break;
             default: break;
             }
-            QMessageBox prompt(QMessageBox::Question, "Website permission",
-                origin.host() + " wants to access " + featureName + ".",
-                QMessageBox::NoButton, this);
-            auto *allow = prompt.addButton("Allow", QMessageBox::AcceptRole);
-            prompt.addButton("Block", QMessageBox::RejectRole);
-            prompt.exec();
-            const bool granted = prompt.clickedButton() == allow;
+            QSettings permissionSettings;
+            const QString decisionKey = "sitePermissions/" + origin.host().toLower() +
+                "/" + QString::number(static_cast<int>(feature));
+            bool granted = false;
+            if (permissionSettings.contains(decisionKey)) {
+                granted = permissionSettings.value(decisionKey).toBool();
+            } else {
+                QMessageBox prompt(QMessageBox::Question, "Website permission",
+                    origin.host() + " wants to access " + featureName + ".",
+                    QMessageBox::NoButton, this);
+                auto *allow = prompt.addButton("Allow", QMessageBox::AcceptRole);
+                prompt.addButton("Block", QMessageBox::RejectRole);
+                prompt.exec();
+                granted = prompt.clickedButton() == allow;
+                permissionSettings.setValue(decisionKey, granted);
+            }
             if (granted && (feature == QWebEnginePage::MediaAudioCapture ||
                 feature == QWebEnginePage::MediaVideoCapture ||
                 feature == QWebEnginePage::MediaAudioVideoCapture))
@@ -507,13 +516,22 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
             case QWebEnginePage::Notifications: featureName = "notifications"; break;
             default: break;
             }
-            QMessageBox prompt(QMessageBox::Question, "Website permission",
-                origin.host() + " wants to access " + featureName + ".",
-                QMessageBox::NoButton, this);
-            auto *allow = prompt.addButton("Allow", QMessageBox::AcceptRole);
-            prompt.addButton("Block", QMessageBox::RejectRole);
-            prompt.exec();
-            const bool granted = prompt.clickedButton() == allow;
+            QSettings permissionSettings;
+            const QString decisionKey = "sitePermissions/" + origin.host().toLower() +
+                "/" + QString::number(static_cast<int>(feature));
+            bool granted = false;
+            if (permissionSettings.contains(decisionKey)) {
+                granted = permissionSettings.value(decisionKey).toBool();
+            } else {
+                QMessageBox prompt(QMessageBox::Question, "Website permission",
+                    origin.host() + " wants to access " + featureName + ".",
+                    QMessageBox::NoButton, this);
+                auto *allow = prompt.addButton("Allow", QMessageBox::AcceptRole);
+                prompt.addButton("Block", QMessageBox::RejectRole);
+                prompt.exec();
+                granted = prompt.clickedButton() == allow;
+                permissionSettings.setValue(decisionKey, granted);
+            }
             if (granted && (feature == QWebEnginePage::MediaAudioCapture ||
                 feature == QWebEnginePage::MediaVideoCapture ||
                 feature == QWebEnginePage::MediaAudioVideoCapture))
@@ -1365,6 +1383,7 @@ void MainWindow::manageWorkspaces()
         if (QMessageBox::question(&dialog, "Delete workspace",
             "Delete " + name + "? Its tabs will be moved to another workspace.") != QMessageBox::Yes) return;
         const QString target = m_workspaceSelector->itemText(row == 0 ? 1 : 0);
+        QSettings settings;
         for (int i = 0; i < m_tabs->count(); ++i) {
             QWidget *tab = m_tabs->widget(i);
             if (tab && tab->property("workspace").toString() == name)
