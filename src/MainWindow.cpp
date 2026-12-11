@@ -166,7 +166,7 @@ void MainWindow::buildInterface()
         connect(key, &QShortcut::activated, this, callback);
     };
     shortcut(QKeySequence("Ctrl+T"), [this] { addTab(); });
-    shortcut(QKeySequence("Ctrl+Shift+Backslash"), [this] { toggleSplitView(); });
+    shortcut(QKeySequence("Ctrl+Shift+S"), [this] { toggleSplitView(); });
     shortcut(QKeySequence("Ctrl+W"), [this] { closeCurrentTab(); });
     shortcut(QKeySequence("Ctrl+L"), [this] { m_address->setFocus(); m_address->selectAll(); });
     shortcut(QKeySequence("Ctrl+R"), [this] { if (currentView()) currentView()->reload(); });
@@ -240,6 +240,12 @@ void MainWindow::toggleSplitView()
     auto *secondary = new QWebEngineView(page);
     secondary->setObjectName("splitSecondary");
     secondary->setUrl(primary->url().isEmpty() ? QUrl("https://www.google.com") : primary->url());
+    connect(secondary, &QWebEngineView::urlChanged, this, [this, secondary](const QUrl &) {
+        if (secondary == currentView()) updateAddressBar();
+    });
+    connect(secondary, &QWebEngineView::loadProgress, this, [this, secondary](int progress) {
+        if (secondary == currentView() && progress == 100) updateAddressBar();
+    });
     layout->addWidget(divider);
     layout->addWidget(secondary, 1);
     auto *effect = new QGraphicsOpacityEffect(secondary);
@@ -334,7 +340,7 @@ QPushButton:hover,QToolButton:hover{background:%5}
 #sideAction{background:%5;font-weight:600}
 #sectionLabel{color:%4;font-size:10px;letter-spacing:1.5px;padding:12px 8px 4px}
 #navItem{color:%4}
-#chromeButton{background:transparent;font-size:17px;padding:0}
+#chromeButton{background:transparent;font-size:17px;padding:0}\n#splitDivider{background:%7;border:0}
 #addressBar{background:%2;border:1px solid %7;border-radius:10px;padding:8px 14px;color:%3;selection-background-color:#777}
 QTabWidget::pane{border:0;background:%1}
 QTabBar::tab{background:transparent;color:%4;padding:10px 16px;border-radius:8px;margin:2px}
