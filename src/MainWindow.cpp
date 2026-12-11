@@ -774,7 +774,7 @@ void MainWindow::importBookmarksHtml()
     }
     const QString html = QString::fromUtf8(file.readAll());
     const QRegularExpression linkPattern(
-        R"(<A\\s+[^>]*HREF=[\"']([^\"']+)[\"'][^>]*>(.*?)</A>)",
+        R"(<A\s+[^>]*HREF=["']([^"']+)["'][^>]*>(.*?)</A>)",
         QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption);
     QSettings settings;
     QVariantList bookmarks = settings.value("browser/bookmarks").toList();
