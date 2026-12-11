@@ -4,6 +4,7 @@
 #include <QUrl>
 #include <QPair>
 #include <QVector>
+#include <QTimer>
 
 class QLineEdit;
 class QTabWidget;
@@ -26,6 +27,7 @@ private:
     QToolButton *m_themeButton = nullptr;
     bool m_darkTheme = true;
     QVector<QPair<QUrl, QString>> m_closedTabs;
+    QTimer *m_memoryPolicyTimer = nullptr;
 
     void buildInterface();
     void addTab(const QUrl &url = QUrl("arcane://newtab"));
@@ -37,5 +39,6 @@ private:
     void toggleSidebar();
     QWebEngineView *currentView() const;
     void toggleSplitView();
+    void applyMemoryPolicy();
     QUrl resolveInput(const QString &input) const;
 };
