@@ -93,6 +93,19 @@ public:
         m_enabled = enabled;
     }
 
+    void setUserAllowedHosts(const QStringList &hosts)
+    {
+        QSet<QString> normalized;
+        for (const QString &host : hosts) {
+            const QString value = host.trimmed().toLower();
+            if (!value.isEmpty() && value.contains('.') && !value.contains('/') &&
+                !value.contains(' ') && !value.contains('@'))
+                normalized.insert(value);
+        }
+        QMutexLocker lock(&m_mutex);
+        m_userAllowedHosts = normalized;
+    }
+
     void replaceFilterList(const QString &contents)
     {
         QSet<QString> blocked;
@@ -123,6 +136,7 @@ public:
         if (host.isEmpty()) return;
         QMutexLocker lock(&m_mutex);
         if (!m_enabled) return;
+        if (matchesDomain(m_userAllowedHosts, host)) return;
         if (matchesDomain(m_allowedHosts, host)) return;
         if (matchesDomain(m_blockedHosts, host)) info.block(true);
     }
@@ -139,6 +153,7 @@ private:
     QSet<QString> m_builtinHosts;
     QSet<QString> m_blockedHosts;
     QSet<QString> m_allowedHosts;
+    QSet<QString> m_userAllowedHosts;
     bool m_enabled = true;
 };
 
@@ -216,6 +231,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     m_requestBlocker = new BasicRequestBlocker(m_regularProfile);
     QSettings privacySettings;
     m_requestBlocker->setEnabled(privacySettings.value("privacy/adBlockingEnabled", true).toBool());
+    m_requestBlocker->setUserAllowedHosts(privacySettings.value("privacy/allowedHosts").toStringList());
     m_regularProfile->setUrlRequestInterceptor(m_requestBlocker);
     loadFilterLists();
     connect(m_regularProfile, &QWebEngineProfile::downloadRequested, this,
@@ -738,6 +754,7 @@ void MainWindow::toggleSplitView()
             m_privateProfile = new QWebEngineProfile(this);
             m_privateRequestBlocker = new BasicRequestBlocker(m_privateProfile);
             m_privateRequestBlocker->setEnabled(QSettings().value("privacy/adBlockingEnabled", true).toBool());
+            m_privateRequestBlocker->setUserAllowedHosts(QSettings().value("privacy/allowedHosts").toStringList());
             if (!m_filterCache.isEmpty()) m_privateRequestBlocker->replaceFilterList(m_filterCache);
             m_privateProfile->setUrlRequestInterceptor(m_privateRequestBlocker);
             connect(m_privateProfile, &QWebEngineProfile::downloadRequested, this,
@@ -836,6 +853,7 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
             m_privateProfile = new QWebEngineProfile(this); // Off-the-record profile.
             m_privateRequestBlocker = new BasicRequestBlocker(m_privateProfile);
             m_privateRequestBlocker->setEnabled(QSettings().value("privacy/adBlockingEnabled", true).toBool());
+            m_privateRequestBlocker->setUserAllowedHosts(QSettings().value("privacy/allowedHosts").toStringList());
             if (!m_filterCache.isEmpty()) m_privateRequestBlocker->replaceFilterList(m_filterCache);
             m_privateProfile->setUrlRequestInterceptor(m_privateRequestBlocker);
             connect(m_privateProfile, &QWebEngineProfile::downloadRequested, this,
@@ -2028,7 +2046,7 @@ void MainWindow::showPrivacySettings()
     QSettings settings;
     QDialog dialog(this);
     dialog.setWindowTitle("ARCANE Privacy");
-    dialog.resize(560, 330);
+    dialog.resize(660, 540);
     auto *layout = new QVBoxLayout(&dialog);
     auto *blocking = new QCheckBox("Block known advertising and tracking domains", &dialog);
     blocking->setChecked(settings.value("privacy/adBlockingEnabled", true).toBool());
@@ -2045,13 +2063,24 @@ void MainWindow::showPrivacySettings()
         : "Filter lists have not completed their first update yet.");
     auto *update = new QPushButton("Update filter lists now", &dialog);
     auto *clearData = new QPushButton("Clear regular-profile cookies and cache", &dialog);
+    auto *siteHost = new QLineEdit(&dialog);
+    siteHost->setPlaceholderText("example.com");
+    if (currentView() && !currentView()->url().host().isEmpty())
+        siteHost->setText(currentView()->url().host());
+    auto *allowSite = new QPushButton("Allow this website", &dialog);
+    auto *allowedSites = new QListWidget(&dialog);
+    auto *removeAllowedSite = new QPushButton("Remove selected exception", &dialog);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, &dialog);
     layout->addWidget(blocking);
     layout->addWidget(detail);
     layout->addWidget(status);
     layout->addWidget(update);
+    layout->addWidget(new QLabel("Sites allowed through the blocker (including subdomains):", &dialog));
+    layout->addWidget(siteHost);
+    layout->addWidget(allowSite);
+    layout->addWidget(allowedSites, 1);
+    layout->addWidget(removeAllowedSite);
     layout->addWidget(clearData);
-    layout->addStretch();
     layout->addWidget(buttons);
     connect(blocking, &QCheckBox::toggled, &dialog, [this](bool enabled) {
         QSettings s;
@@ -2059,12 +2088,46 @@ void MainWindow::showPrivacySettings()
         if (m_requestBlocker) m_requestBlocker->setEnabled(enabled);
         if (m_privateRequestBlocker) m_privateRequestBlocker->setEnabled(enabled);
     });
+    auto refreshAllowedSites = [&] {
+        allowedSites->clear();
+        const QStringList hosts = settings.value("privacy/allowedHosts").toStringList();
+        for (const QString &host : hosts) allowedSites->addItem(host);
+    };
+    refreshAllowedSites();
+    connect(allowSite, &QPushButton::clicked, &dialog, [this, siteHost, &settings, &dialog, refreshAllowedSites] {
+        QString input = siteHost->text().trimmed();
+        if (input.isEmpty()) return;
+        QUrl url = input.contains("://") ? QUrl(input) : QUrl("https://" + input);
+        const QString host = url.host().toLower();
+        if (!url.isValid() || host.isEmpty() ||
+            (url.scheme() != "http" && url.scheme() != "https") ||
+            !url.userInfo().isEmpty() || host.contains(' ') || host.contains('/')) {
+            QMessageBox::warning(&dialog, "Invalid site", "Enter a website host such as example.com.");
+            return;
+        }
+        QStringList hosts = settings.value("privacy/allowedHosts").toStringList();
+        if (!hosts.contains(host)) hosts.append(host);
+        settings.setValue("privacy/allowedHosts", hosts);
+        if (m_requestBlocker) m_requestBlocker->setUserAllowedHosts(hosts);
+        if (m_privateRequestBlocker) m_privateRequestBlocker->setUserAllowedHosts(hosts);
+        siteHost->clear();
+        refreshAllowedSites();
+    });
+    connect(removeAllowedSite, &QPushButton::clicked, &dialog, [this, allowedSites, &settings, refreshAllowedSites] {
+        if (!allowedSites->currentItem()) return;
+        QStringList hosts = settings.value("privacy/allowedHosts").toStringList();
+        hosts.removeAll(allowedSites->currentItem()->text());
+        settings.setValue("privacy/allowedHosts", hosts);
+        if (m_requestBlocker) m_requestBlocker->setUserAllowedHosts(hosts);
+        if (m_privateRequestBlocker) m_privateRequestBlocker->setUserAllowedHosts(hosts);
+        refreshAllowedSites();
+    });
     connect(update, &QPushButton::clicked, &dialog, [this, status] {
         QSettings s;
         s.remove("privacy/filterListsUpdated");
         m_filterCache.clear();
         loadFilterLists();
-        status->setText("Filter lists update requested. The cached rules remain available until new lists arrive.");
+        status->setText("Filter lists update requested. The cached rules remain active until new lists arrive.");
     });
     connect(clearData, &QPushButton::clicked, &dialog, [this, &dialog] {
         if (QMessageBox::question(&dialog, "Clear website data",
