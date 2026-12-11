@@ -107,7 +107,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     resize(1440, 900);
     setMinimumSize(900, 600);
     auto *regularProfile = QWebEngineProfile::defaultProfile();
-    regularProfile->setRequestInterceptor(new BasicRequestBlocker(this));
+    regularProfile->setUrlRequestInterceptor(new BasicRequestBlocker(this));
     connect(regularProfile, &QWebEngineProfile::downloadRequested, this, &MainWindow::handleDownload);
     buildInterface();
     setTheme(m_darkTheme);
@@ -404,7 +404,7 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
     if (privateMode) {
         if (!m_privateProfile) {
             m_privateProfile = new QWebEngineProfile(this); // Off-the-record profile.
-            m_privateProfile->setRequestInterceptor(new BasicRequestBlocker(this));
+            m_privateProfile->setUrlRequestInterceptor(new BasicRequestBlocker(this));
             connect(m_privateProfile, &QWebEngineProfile::downloadRequested, this, &MainWindow::handleDownload);
         }
         view->setPage(new QWebEnginePage(m_privateProfile, view));
