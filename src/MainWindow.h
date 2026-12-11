@@ -36,5 +36,6 @@ private:
     void setTheme(bool dark);
     void toggleSidebar();
     QWebEngineView *currentView() const;
+    void toggleSplitView();
     QUrl resolveInput(const QString &input) const;
 };
