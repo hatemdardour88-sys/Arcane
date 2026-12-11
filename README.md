@@ -4,7 +4,7 @@
 
 The project combines an Arc-inspired interface with the Chromium web platform, built-in privacy protections, integrated notes, and a guided migration experience.
 
-> Project status: early planning and foundation. Browser functionality is not yet implemented.
+ > Project status: early prototype. The current build has a working Qt WebEngine shell, tabs, navigation, Split View, themes, and keyboard shortcuts. The broader product features below remain in development.
 
 ## Product principles
 
@@ -42,7 +42,7 @@ Exact dependency versions and build requirements will be pinned during the engin
 
 ## Development status
 
-The repository currently contains the project definition and product specification. A working browser, installer, and release artifacts do not exist yet.
+The repository contains an early browser prototype and a Windows installer workflow. The installer is not considered ready until the Windows build and artifact upload succeed. Private browsing, content blocking, notes, bookmarks, history, downloads, workspaces, onboarding, browser import, and a complete permission center are still planned.
 
 ## License
 
