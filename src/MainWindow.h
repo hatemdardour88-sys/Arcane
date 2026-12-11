@@ -14,6 +14,7 @@ class QWidget;
 class QWebEngineView;
 class QWebEngineProfile;
 class QWebEngineDownloadRequest;
+class QCloseEvent;
 class QNetworkAccessManager;
 class BasicRequestBlocker;
 
@@ -23,6 +24,9 @@ class MainWindow final : public QMainWindow
 
 public:
     explicit MainWindow(QWidget *parent = nullptr);
+
+protected:
+    void closeEvent(QCloseEvent *event) override;
 
 private:
     QWidget *m_sidebar = nullptr;
@@ -70,6 +74,8 @@ private:
     void createWorkspace();
     void handleDownload(QWebEngineDownloadRequest *download, bool privateMode = false);
     void cleanupPrivateSession();
+    void saveSession();
+    bool restoreSession();
     void recordHistory(const QUrl &url, const QString &title, bool privateMode);
     QUrl resolveInput(const QString &input) const;
 };
