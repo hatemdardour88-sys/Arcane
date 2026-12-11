@@ -12,6 +12,7 @@
 #include <QComboBox>
 #include <QPropertyAnimation>
 #include <QPushButton>
+#include <QProgressBar>
 #include <QShortcut>
 #include <QTabBar>
 #include <QTabWidget>
@@ -1838,26 +1839,194 @@ void MainWindow::showFirstRunTutorial(bool force)
 {
     QSettings settings;
     if (!force && settings.value("onboarding/completed", false).toBool()) return;
-    const QStringList pages = {
-        "Welcome to ARCANE. This short tour introduces the browser's main controls.",
-        "Tabs and Split View: use Ctrl+T for a tab, Ctrl+Shift+N for a private tab, and Ctrl+Shift+S to split the current tab.",
-        "Notes and bookmarks: save notes locally, bookmark pages, and reopen them from the sidebar.",
-        "Privacy: private tabs use a separate temporary profile. Website access to sensitive capabilities requires your approval.",
-        "Import bookmarks and browsing history from supported Chrome, Edge, Brave, Opera, and Firefox profiles. Passwords, cookies, and active sessions are deliberately not copied."
-    };
-    for (int i = 0; i < pages.size(); ++i) {
-        QMessageBox box(this);
-        box.setWindowTitle("ARCANE · First-run tour");
-        box.setText(pages[i]);
-        auto *advance = box.addButton(i == pages.size() - 1 ? "Finish" : "Next", QMessageBox::AcceptRole);
-        auto *cancel = i == pages.size() - 1 ? nullptr : box.addButton("Cancel", QMessageBox::RejectRole);
-        box.exec();
-        if (cancel && box.clickedButton() == cancel) return;
-        Q_UNUSED(advance);
-    }
-    settings.setValue("onboarding/completed", true);
-}
 
+    struct TourStep {
+        QString eyebrow;
+        QString title;
+        QString body;
+        QString detail;
+        QString previewTitle;
+        QString previewBody;
+    };
+    const QVector<TourStep> steps = {
+        {"WELCOME", "A browser that feels like your space.",
+         "ARCANE brings your tabs, notes, and workspaces into one calm place. This quick tour shows you where everything lives.",
+         "Your browser stays yours: choose your appearance and arrange your workspace as you go.",
+         "YOUR SPACE", "A focused home for the things you do on the web."},
+        {"NAVIGATION", "Keep your web within reach.",
+         "Your sidebar is the home for workspaces, Notes, Bookmarks, History, and Downloads. Collapse it whenever you want more room.",
+         "Use the address bar to search with Google or enter a website address. Your tabs stay along the top of the page.",
+         "SIDEBAR", "Workspaces  ·  Notes  ·  Bookmarks  ·  History  ·  Downloads"},
+        {"WORKSPACES", "Separate projects. One browser.",
+         "Create workspaces for different parts of your life. Switch between them without mixing their tabs.",
+         "Open a new tab with Ctrl + T. Pin tabs from the tab context menu to keep important pages close.",
+         "WORKSPACES", "Personal     Study     Projects\nEach workspace keeps its own set of tabs."},
+        {"SPLIT VIEW", "See two pages side by side.",
+         "Use the Split View control in the toolbar to work with two independently navigable pages in one tab.",
+         "Choose either pane to focus it; the address bar follows the pane you are working in. Use the same control again to close Split View.",
+         "SPLIT VIEW", "PAGE ONE                 PAGE TWO\nCompare, research, and work across two pages."},
+        {"YOUR NOTES", "Keep useful thoughts close to the page.",
+         "Create notes, organize them into folders, pin important ones, and search your collection. Notes are saved locally by ARCANE.",
+         "You can associate a note with a website so it is easier to find when you return.",
+         "NOTES", "Pinned notes     Folders     Search\nYour ideas stay close while you browse."},
+        {"PRIVACY", "You stay in control.",
+         "Private tabs use a separate temporary browser profile. Their browsing activity is not added to your regular history.",
+         "Sites must ask before using sensitive permissions such as your camera, microphone, or location. Review or revoke access in Site permissions.",
+         "PRIVATE BROWSING", "Separate temporary session\nReview site permissions whenever you need."},
+        {"MAKE IT YOURS", "Bring your browser with you.",
+         "Import bookmarks and browsing history from supported Chrome, Edge, Brave, Opera, and Firefox profiles. Review what will be imported before confirming.",
+         "ARCANE does not import passwords, cookies, or active sign-in sessions. You can also switch between Dark, Light, and System appearance in the sidebar.",
+         "READY WHEN YOU ARE", "Import your essentials, choose your theme, and start browsing."}
+    };
+
+    QDialog dialog(this);
+    dialog.setWindowTitle("ARCANE · Getting started");
+    dialog.setModal(true);
+    dialog.setMinimumSize(760, 500);
+    dialog.resize(820, 540);
+    dialog.setObjectName("arcaneTour");
+    const QString background = m_darkTheme ? "#17191f" : "#f5f6f8";
+    const QString surface = m_darkTheme ? "#22252d" : "#ffffff";
+    const QString foreground = m_darkTheme ? "#f4f5f7" : "#20232a";
+    const QString muted = m_darkTheme ? "#a3a8b4" : "#697180";
+    const QString border = m_darkTheme ? "#363b46" : "#e1e4e9";
+    const QString accent = m_darkTheme ? "#e7e9ee" : "#252a33";
+    dialog.setStyleSheet(QString(R"(
+        QDialog#arcaneTour { background:%1; color:%2; }
+        QLabel { color:%2; }
+        QLabel#tourEyebrow { color:%3; font-size:10px; font-weight:700; letter-spacing:2px; }
+        QLabel#tourTitle { font-size:29px; font-weight:650; letter-spacing:-1px; }
+        QLabel#tourBody { font-size:14px; line-height:1.5; }
+        QLabel#tourDetail { color:%3; font-size:12px; }
+        QFrame#tourPreview { background:%4; border:1px solid %5; border-radius:16px; }
+        QLabel#previewTitle { font-size:11px; font-weight:700; letter-spacing:1.5px; }
+        QLabel#previewBody { color:%3; font-size:13px; }
+        QLabel#tourCounter { color:%3; font-size:11px; }
+        QProgressBar { background:%5; border:0; border-radius:3px; height:4px; }
+        QProgressBar::chunk { background:%6; border-radius:3px; }
+        QPushButton { border:1px solid %5; border-radius:9px; padding:10px 16px; background:%4; color:%2; font-weight:600; }
+        QPushButton:hover { border-color:%6; }
+        QPushButton#tourPrimary { background:%6; color:%7; border:0; min-width:104px; }
+        QPushButton#tourPrimary:hover { background:%8; }
+        QPushButton#tourSkip { border:0; background:transparent; color:%3; }
+    )").arg(background, foreground, muted, surface, border, accent,
+            m_darkTheme ? "#17191f" : "#ffffff",
+            m_darkTheme ? "#ffffff" : "#454b55"));
+
+    auto *outer = new QVBoxLayout(&dialog);
+    outer->setContentsMargins(34, 28, 34, 24);
+    outer->setSpacing(18);
+
+    auto *header = new QHBoxLayout;
+    auto *brand = new QLabel("◈  ARCANE", &dialog);
+    QFont brandFont = brand->font();
+    brandFont.setBold(true);
+    brandFont.setLetterSpacing(QFont::AbsoluteSpacing, 2.0);
+    brand->setFont(brandFont);
+    header->addWidget(brand);
+    header->addStretch();
+    auto *counter = new QLabel(&dialog);
+    counter->setObjectName("tourCounter");
+    header->addWidget(counter);
+    outer->addLayout(header);
+
+    auto *progress = new QProgressBar(&dialog);
+    progress->setTextVisible(false);
+    progress->setRange(0, steps.size());
+    outer->addWidget(progress);
+
+    auto *content = new QHBoxLayout;
+    content->setSpacing(28);
+    auto *copy = new QVBoxLayout;
+    copy->setSpacing(13);
+    auto *eyebrow = new QLabel(&dialog);
+    eyebrow->setObjectName("tourEyebrow");
+    auto *title = new QLabel(&dialog);
+    title->setObjectName("tourTitle");
+    title->setWordWrap(true);
+    auto *body = new QLabel(&dialog);
+    body->setObjectName("tourBody");
+    body->setWordWrap(true);
+    body->setMinimumHeight(92);
+    auto *detail = new QLabel(&dialog);
+    detail->setObjectName("tourDetail");
+    detail->setWordWrap(true);
+    detail->setMinimumHeight(58);
+    copy->addStretch(1);
+    copy->addWidget(eyebrow);
+    copy->addWidget(title);
+    copy->addWidget(body);
+    copy->addWidget(detail);
+    copy->addStretch(2);
+    content->addLayout(copy, 6);
+
+    auto *preview = new QFrame(&dialog);
+    preview->setObjectName("tourPreview");
+    preview->setMinimumWidth(260);
+    auto *previewLayout = new QVBoxLayout(preview);
+    previewLayout->setContentsMargins(20, 22, 20, 22);
+    previewLayout->setSpacing(14);
+    auto *previewMark = new QLabel("◈  ARCANE", preview);
+    previewMark->setStyleSheet("font-size:10px; font-weight:700; letter-spacing:2px;");
+    auto *previewRule = new QFrame(preview);
+    previewRule->setFrameShape(QFrame::HLine);
+    previewRule->setStyleSheet(QString("color:%1; background:%1; max-height:1px;").arg(border));
+    auto *previewHeading = new QLabel(preview);
+    previewHeading->setObjectName("previewTitle");
+    previewHeading->setWordWrap(true);
+    auto *previewText = new QLabel(preview);
+    previewText->setObjectName("previewBody");
+    previewText->setWordWrap(true);
+    previewText->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+    previewLayout->addWidget(previewMark);
+    previewLayout->addWidget(previewRule);
+    previewLayout->addStretch();
+    previewLayout->addWidget(previewHeading);
+    previewLayout->addWidget(previewText);
+    previewLayout->addStretch();
+    content->addWidget(preview, 5);
+    outer->addLayout(content, 1);
+
+    auto *footer = new QHBoxLayout;
+    auto *skip = new QPushButton("Skip tour", &dialog);
+    skip->setObjectName("tourSkip");
+    auto *back = new QPushButton("Back", &dialog);
+    auto *next = new QPushButton("Continue", &dialog);
+    next->setObjectName("tourPrimary");
+    footer->addWidget(skip);
+    footer->addStretch();
+    footer->addWidget(back);
+    footer->addWidget(next);
+    outer->addLayout(footer);
+
+    int currentStep = 0;
+    auto renderStep = [&]() {
+        const TourStep &step = steps[currentStep];
+        eyebrow->setText(step.eyebrow);
+        title->setText(step.title);
+        body->setText(step.body);
+        detail->setText(step.detail);
+        previewHeading->setText(step.previewTitle);
+        previewText->setText(step.previewBody);
+        counter->setText(QString("%1  /  %2").arg(currentStep + 1, 2, 10, QChar('0'))
+                         .arg(steps.size(), 2, 10, QChar('0')));
+        progress->setValue(currentStep + 1);
+        back->setEnabled(currentStep > 0);
+        next->setText(currentStep == steps.size() - 1 ? "Start browsing" : "Continue");
+    };
+    connect(back, &QPushButton::clicked, &dialog, [&]() {
+        if (currentStep > 0) { --currentStep; renderStep(); }
+    });
+    connect(next, &QPushButton::clicked, &dialog, [&]() {
+        if (currentStep < steps.size() - 1) { ++currentStep; renderStep(); }
+        else dialog.accept();
+    });
+    connect(skip, &QPushButton::clicked, &dialog, [&]() { dialog.done(QDialog::Accepted); });
+    renderStep();
+
+    if (dialog.exec() == QDialog::Accepted)
+        settings.setValue("onboarding/completed", true);
+}
 
 void MainWindow::switchWorkspace(const QString &name)
 {
