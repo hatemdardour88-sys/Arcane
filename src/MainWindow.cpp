@@ -500,10 +500,13 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
             auto *allow = prompt.addButton("Allow", QMessageBox::AcceptRole);
             prompt.addButton("Block", QMessageBox::RejectRole);
             prompt.exec();
+            const bool granted = prompt.clickedButton() == allow;
+            if (granted && (feature == QWebEnginePage::MediaAudioCapture ||
+                feature == QWebEnginePage::MediaVideoCapture ||
+                feature == QWebEnginePage::MediaAudioVideoCapture))
+                webPage->setProperty("keepActiveForMedia", true);
             webPage->setFeaturePermission(origin, feature,
-                prompt.clickedButton() == allow
-                    ? QWebEnginePage::PermissionGrantedByUser
-                    : QWebEnginePage::PermissionDeniedByUser);
+                granted ? QWebEnginePage::PermissionGrantedByUser : QWebEnginePage::PermissionDeniedByUser);
         });
     pageLayout->addWidget(view, 1);
     connect(view, &QWebEngineView::titleChanged, this, [this, view](const QString &title) {
