@@ -4,6 +4,7 @@
 #include <QApplication>
 #include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
+#include <QFrame>
 #include <QKeySequence>
 #include <QLineEdit>
 #include <QPropertyAnimation>
@@ -125,6 +126,9 @@ void MainWindow::buildInterface()
     m_address->setPlaceholderText("Search Google or enter an address");
     m_address->setClearButtonEnabled(true);
     bar->addWidget(m_address, 1);
+    auto *split = makeTool("◫", "chromeButton");
+    split->setToolTip("Toggle Split View (Ctrl+Shift+\\)");
+    connect(split, &QToolButton::clicked, this, &MainWindow::toggleSplitView);
     auto *newTab = makeTool("+", "chromeButton");
     connect(sidebarToggle, &QToolButton::clicked, this, &MainWindow::toggleSidebar);
     connect(back, &QToolButton::clicked, this, [this] { if (currentView()) currentView()->back(); });
@@ -161,6 +165,7 @@ void MainWindow::buildInterface()
         connect(key, &QShortcut::activated, this, callback);
     };
     shortcut(QKeySequence("Ctrl+T"), [this] { addTab(); });
+    shortcut(QKeySequence("Ctrl+Shift+Backslash"), [this] { toggleSplitView(); });
     shortcut(QKeySequence("Ctrl+W"), [this] { closeCurrentTab(); });
     shortcut(QKeySequence("Ctrl+L"), [this] { m_address->setFocus(); m_address->selectAll(); });
     shortcut(QKeySequence("Ctrl+R"), [this] { if (currentView()) currentView()->reload(); });
@@ -183,7 +188,9 @@ void MainWindow::closeCurrentTab()
     m_closedTabs.prepend(qMakePair(view->url(), m_tabs->tabText(index)));
     if (m_closedTabs.size() > 10) m_closedTabs.removeLast();
     m_tabs->removeTab(index);
-    view->deleteLater();
+    m_tabs->widget(index); // The tab page owns its web views.
+    if (auto *page = m_tabs->widget(index)) page->deleteLater();
+    else view->deleteLater();
     if (m_tabs->count() == 0) addTab();
 }
 
@@ -196,12 +203,63 @@ void MainWindow::reopenLastClosedTab()
 
 QWebEngineView *MainWindow::currentView() const
 {
-    return qobject_cast<QWebEngineView *>(m_tabs->currentWidget());
+    QWidget *page = m_tabs->currentWidget();
+    if (!page) return nullptr;
+    QWidget *focus = QApplication::focusWidget();
+    for (QWidget *widget = focus; widget && widget != page; widget = widget->parentWidget()) {
+        if (auto *view = qobject_cast<QWebEngineView *>(widget)) return view;
+    }
+    const auto views = page->findChildren<QWebEngineView *>();
+    return views.isEmpty() ? nullptr : views.first();
+}
+
+void MainWindow::toggleSplitView()
+{
+    QWidget *page = m_tabs->currentWidget();
+    if (!page) return;
+    auto *layout = qobject_cast<QHBoxLayout *>(page->layout());
+    if (!layout) return;
+
+    auto views = page->findChildren<QWebEngineView *>();
+    if (views.size() > 1) {
+        QWebEngineView *secondary = views.last();
+        layout->removeWidget(secondary);
+        secondary->deleteLater();
+        if (auto *separator = page->findChild<QFrame *>("splitDivider"))
+            separator->deleteLater();
+        statusBar()->showMessage("Split View closed", 1800);
+        return;
+    }
+
+    QWebEngineView *primary = views.isEmpty() ? nullptr : views.first();
+    if (!primary) return;
+    auto *divider = new QFrame(page);
+    divider->setObjectName("splitDivider");
+    divider->setFrameShape(QFrame::VLine);
+    divider->setFixedWidth(1);
+    auto *secondary = new QWebEngineView(page);
+    secondary->setObjectName("splitSecondary");
+    secondary->setUrl(primary->url().isEmpty() ? QUrl("https://www.google.com") : primary->url());
+    layout->addWidget(divider);
+    layout->addWidget(secondary, 1);
+    auto *effect = new QGraphicsOpacityEffect(secondary);
+    secondary->setGraphicsEffect(effect);
+    auto *fade = new QPropertyAnimation(effect, "opacity", secondary);
+    fade->setDuration(220);
+    fade->setStartValue(0.0);
+    fade->setEndValue(1.0);
+    fade->start(QAbstractAnimation::DeleteWhenStopped);
+    statusBar()->showMessage("Split View enabled · click either pane to browse independently", 2600);
 }
 
 void MainWindow::addTab(const QUrl &url)
 {
-    auto *view = new QWebEngineView(m_tabs);
+    auto *page = new QWidget(m_tabs);
+    auto *pageLayout = new QHBoxLayout(page);
+    pageLayout->setContentsMargins(0, 0, 0, 0);
+    pageLayout->setSpacing(0);
+    auto *view = new QWebEngineView(page);
+    pageLayout->addWidget(view, 1);
     connect(view, &QWebEngineView::titleChanged, this, [this, view](const QString &title) {
         const int index = m_tabs->indexOf(view);
         if (index >= 0) m_tabs->setTabText(index, title.isEmpty() ? "New tab" : title.left(22));
@@ -213,7 +271,7 @@ void MainWindow::addTab(const QUrl &url)
         if (view == currentView() && progress == 100) updateAddressBar();
     });
 
-    const int index = m_tabs->addTab(view, "New tab");
+    const int index = m_tabs->addTab(page, "New tab");
     m_tabs->setCurrentIndex(index);
     if (url.scheme() == "arcane") {
         view->setHtml(newTabHtml(m_darkTheme), QUrl("arcane://newtab"));
