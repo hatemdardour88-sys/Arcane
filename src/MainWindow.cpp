@@ -2,6 +2,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QPalette>
 #include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
 #include <QFrame>
@@ -356,7 +357,10 @@ void MainWindow::applyMemoryPolicy()
             // Keep every pane in the selected tab active (including both Split
             // View panes). Freeze only pages belonging to background tabs.
             const bool selectedTab = (i == m_tabs->currentIndex());
-            const auto target = selectedTab
+            // Qt's recommendation protects audible/media pages from being
+            // frozen while a call or playback is active in a background tab.
+            const bool mediaNeedsPage = view->page()->recommendedState() == QWebEnginePage::LifecycleState::Active;
+            const auto target = (selectedTab || mediaNeedsPage)
                 ? QWebEnginePage::LifecycleState::Active
                 : QWebEnginePage::LifecycleState::Frozen;
             if (view->page()->lifecycleState() != target)
@@ -391,6 +395,15 @@ void MainWindow::toggleSplitView()
     divider->setFrameShape(QFrame::VLine);
     divider->setFixedWidth(1);
     auto *secondary = new QWebEngineView(page);
+    if (page->property("privateMode").toBool()) {
+        if (!m_privateProfile) {
+            m_privateProfile = new QWebEngineProfile(this);
+            m_privateProfile->setUrlRequestInterceptor(new BasicRequestBlocker(this));
+            connect(m_privateProfile, &QWebEngineProfile::downloadRequested, this,
+                [this](QWebEngineDownloadRequest *download) { handleDownload(download, true); });
+        }
+        secondary->setPage(new QWebEnginePage(m_privateProfile, secondary));
+    }
     applySecureWebSettings(secondary);
     secondary->setObjectName("splitSecondary");
     secondary->setUrl(primary->url().isEmpty() ? QUrl("https://www.google.com") : primary->url());
