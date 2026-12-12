@@ -68,6 +68,7 @@
 #include <QFileDialog>
 #include <functional>
 #include <memory>
+#include <utility>
 #include <QCheckBox>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -2284,6 +2285,7 @@ void MainWindow::switchWorkspace(const QString &name)
     else addTab();
     updateAddressBar();
     if (m_contentStack && m_notesPage && m_contentStack->currentWidget() == m_notesPage) refreshNotesList();
+    if (m_contentStack && m_settingsPage && m_contentStack->currentWidget() == m_settingsPage) manageBrowserSettings();
     applyMemoryPolicy();
 }
 
