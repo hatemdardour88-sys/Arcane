@@ -224,6 +224,7 @@ h1{font-size:44px;line-height:1.08;letter-spacing:-.055em;margin:20px 0 10px;fon
         .arg(dark ? "#292431" : "#f8f5fb").arg(dark ? "#33283e" : "#f0e9f7")
         .arg(dark ? "#d7b8f4" : "#765391");
 }
+}
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
