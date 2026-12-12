@@ -57,8 +57,8 @@ void main() {
       type: TransactionType.income, accountId: 'cash',
       frequency: RecurrenceFrequency.monthly,
       nextDue: DateTime(2026, 10, 15)));
-    final first = await store.postDueRecurring(through: DateTime(2026, 12, 12));
-    final second = await store.postDueRecurring(through: DateTime(2026, 12, 12));
+    final first = await store.postDueRecurring(through: DateTime(2026, 12, 20));
+    final second = await store.postDueRecurring(through: DateTime(2026, 12, 20));
     expect(first, 3);
     expect(second, 0);
     expect(store.totalIncome, 3600);
