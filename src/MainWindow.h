@@ -52,6 +52,8 @@ private:
     QLabel *m_tutorialProgress = nullptr;
     int m_tutorialIndex = 0;
     QListWidget *m_notesList = nullptr;
+    QComboBox *m_notesFolderFilter = nullptr;
+    QComboBox *m_noteFolderSelector = nullptr;
     QLineEdit *m_notesSearch = nullptr;
     QLineEdit *m_notesTitle = nullptr;
     QTextEdit *m_notesEditor = nullptr;
