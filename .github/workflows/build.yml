@@ -91,25 +91,28 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
           matches = list(Path.home().glob(".pub-cache/hosted/pub.dev/file_picker-*/android/build.gradle*"))
           if not matches:
               raise SystemExit("Could not locate file_picker Android Gradle build file")
           changed = 0
           for path in matches:
-              source = path.read_text()
-              updated, count = re.subn(
-                  r"(?m)^(\\s*(?:compileSdkVersion|compileSdk)\\s*(?:=\\s*)?).+$",
-                  lambda match: match.group(1) + "36",
-                  source,
-              )
-              if count:
-                  path.write_text(updated)
-                  changed += count
-                  print(f"Updated {path} to compileSdk 36")
+              lines = path.read_text().splitlines()
+              updated = []
+              local_changes = 0
+              for line in lines:
+                  if "compileSdk" in line:
+                      indent = line[:len(line) - len(line.lstrip())]
+                      updated.append(indent + "compileSdkVersion 36")
+                      local_changes += 1
+                  else:
+                      updated.append(line)
+              if local_changes:
+                  path.write_text("\\n".join(updated) + "\\n")
+                  changed += local_changes
+                  print(f"Updated {path}: {local_changes} compileSdk declaration(s)")
           if not changed:
-              raise SystemExit("No file_picker compileSdk declaration was found")
+              raise SystemExit("No compileSdk declaration found in file_picker Gradle files")
           PY
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
