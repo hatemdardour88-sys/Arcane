@@ -2458,22 +2458,26 @@ void MainWindow::buildSettingsWorkspace(QWidget *parent)
     auto *search=new QComboBox(content);search->setObjectName("settingsSearch");search->addItems({"Google","Bing","DuckDuckGo","Brave Search"});search->setCurrentText(m_searchEngine);
     auto *preset=new QComboBox(content);preset->setObjectName("settingsPreset");for(const auto &t:ThemeManager::presets())preset->addItem(t.name,t.id);preset->addItem("Custom","custom");
     auto *appearance=new QComboBox(content);appearance->setObjectName("settingsAppearance");appearance->addItems({"Dark","Light","System"});
-    auto *name=new QLineEdit(content);name->setObjectName("settingsThemeName");auto *angle=new QSlider(Qt::Horizontal,content);angle->setObjectName("settingsAngle");angle->setRange(0,360);
+    auto *name=new QLineEdit(content);name->setObjectName("settingsThemeName");
+    QVector<QPushButton*> colorButtons;auto *colorRow=new QWidget(content);auto *colorLayout=new QHBoxLayout(colorRow);colorLayout->setContentsMargins(0,0,0,0);for(int i=0;i<3;++i){auto *button=new QPushButton(colorRow);button->setMinimumHeight(34);colorButtons.append(button);colorLayout->addWidget(button,1);}
+    auto *angle=new QSlider(Qt::Horizontal,content);angle->setObjectName("settingsAngle");angle->setRange(0,360);
     auto *grain=new QSlider(Qt::Horizontal,content);grain->setObjectName("settingsGrain");grain->setRange(0,12);auto *glass=new QSlider(Qt::Horizontal,content);glass->setObjectName("settingsGlass");glass->setRange(0,60);
     auto *preview=new QLabel("ARCANE · Your tabs, spaces and ideas.",content);preview->setObjectName("settingsPreview");preview->setMinimumHeight(100);preview->setAlignment(Qt::AlignCenter);preview->setWordWrap(true);
     preview->setStyleSheet("border-radius:16px;padding:20px;font-size:18px;font-weight:700;");
     auto *files=new QHBoxLayout;auto *import=new QPushButton("Import theme…",content);auto *export=new QPushButton("Export theme…",content);files->addWidget(import);files->addWidget(export);files->addStretch();
     auto *apply=new QPushButton("Save theme for this workspace",content);apply->setObjectName("sideAction");
-    form->addRow("Search engine",search);form->addRow("Theme preset",preset);form->addRow("Appearance",appearance);form->addRow("Theme name",name);form->addRow("Gradient direction",angle);form->addRow("Grain texture",grain);form->addRow("Glass intensity",glass);
+    form->addRow("Search engine",search);form->addRow("Theme preset",preset);form->addRow("Appearance",appearance);form->addRow("Theme name",name);form->addRow("Gradient colours",colorRow);form->addRow("Gradient direction",angle);form->addRow("Grain texture",grain);form->addRow("Glass intensity",glass);
     root->addWidget(content,0);root->addWidget(preview);root->addLayout(files);root->addWidget(apply,0,Qt::AlignLeft);root->addStretch();
 
     auto draft=std::make_shared<ThemeDefinition>(ThemeManager::load(m_currentWorkspace));
-    auto load=[draft,name,appearance,angle,grain,glass,preset](const ThemeDefinition &theme){
+    auto load=[draft,name,appearance,angle,grain,glass,preset,colorButtons](const ThemeDefinition &theme){
         *draft=theme;
         const QSignalBlocker b1(name),b2(appearance),b3(angle),b4(grain),b5(glass),b6(preset);
         name->setText(theme.name);appearance->setCurrentText(theme.appearance);
         angle->setValue(theme.gradientAngle);grain->setValue(theme.grain);glass->setValue(theme.glass);
         const int i=preset->findData(theme.id);preset->setCurrentIndex(i>=0?i:preset->count()-1);
+        while(draft->gradientStops.size()<3)draft->gradientStops.append(draft->gradientStops.last());
+        for(int i=0;i<3;++i){const QString color=draft->gradientStops.value(i);colorButtons[i]->setText(color);colorButtons[i]->setStyleSheet("background:"+color+";border:1px solid rgba(128,128,128,100);border-radius:8px;color:transparent;");}
     };
     auto previewUpdate=[draft,name,appearance,angle,grain,glass,preview]{
         draft->name=name->text().trimmed().isEmpty()?"Custom":name->text().trimmed();
@@ -2496,6 +2500,11 @@ void MainWindow::buildSettingsWorkspace(QWidget *parent)
     connect(angle,&QSlider::valueChanged,this,[draft,previewUpdate]{draft->id="custom";previewUpdate();});
     connect(grain,&QSlider::valueChanged,this,[draft,previewUpdate]{draft->id="custom";previewUpdate();});
     connect(glass,&QSlider::valueChanged,this,[draft,previewUpdate]{draft->id="custom";previewUpdate();});
+    for(int i=0;i<3;++i)connect(colorButtons[i],&QPushButton::clicked,this,[this,draft,previewUpdate,colorButtons,i]{
+        const QColor chosen=QColorDialog::getColor(QColor(draft->gradientStops.value(i)),this,"Choose gradient colour");
+        if(!chosen.isValid())return;draft->id="custom";draft->gradientStops[i]=chosen.name(QColor::HexRgb);
+        colorButtons[i]->setText(draft->gradientStops[i]);colorButtons[i]->setStyleSheet("background:"+draft->gradientStops[i]+";border:1px solid rgba(128,128,128,100);border-radius:8px;color:transparent;");previewUpdate();
+    });
     connect(apply,&QPushButton::clicked,this,[this,draft,name]{
         draft->name=name->text().trimmed().isEmpty()?"Custom":name->text().trimmed();
         ThemeManager::save(m_currentWorkspace,*draft);setThemeMode(draft->appearance);
