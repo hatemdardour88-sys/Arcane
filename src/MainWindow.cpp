@@ -2527,15 +2527,11 @@ void MainWindow::buildSettingsWorkspace(QWidget *parent)
 
 void MainWindow::manageBrowserSettings()
 {
-    if(!m_contentStack||!m_settingsPage)return;
-    const ThemeDefinition theme=ThemeManager::load(m_currentWorkspace);
-    if(auto *w=m_settingsPage->findChild<QComboBox*>("settingsSearch"))w->setCurrentText(m_searchEngine);
-    if(auto *w=m_settingsPage->findChild<QComboBox*>("settingsPreset"))w->setCurrentIndex(w->findData(theme.id));
-    if(auto *w=m_settingsPage->findChild<QComboBox*>("settingsAppearance"))w->setCurrentText(theme.appearance);
-    if(auto *w=m_settingsPage->findChild<QLineEdit*>("settingsThemeName"))w->setText(theme.name);
-    if(auto *w=m_settingsPage->findChild<QSlider*>("settingsAngle"))w->setValue(theme.gradientAngle);
-    if(auto *w=m_settingsPage->findChild<QSlider*>("settingsGrain"))w->setValue(theme.grain);
-    if(auto *w=m_settingsPage->findChild<QSlider*>("settingsGlass"))w->setValue(theme.glass);
+    if(!m_contentStack)return;
+    if(m_settingsPage){m_contentStack->removeWidget(m_settingsPage);m_settingsPage->deleteLater();}
+    m_settingsPage=new QWidget(m_contentStack);
+    m_contentStack->addWidget(m_settingsPage);
+    buildSettingsWorkspace(m_settingsPage);
     m_contentStack->setCurrentWidget(m_settingsPage);
 }
 
