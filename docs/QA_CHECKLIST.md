@@ -33,6 +33,7 @@ This checklist records what must be exercised on a real Windows machine before a
 
 ## Notes, bookmarks, and history
 - [ ] Create/edit/delete notes and verify autosave after switching notes and closing/reopening the browser.
+- [ ] Insert a to-do item from the slash menu and toolbar; toggle it by clicking its checkbox and using the keyboard; verify its state persists after autosave and restart.
 - [ ] Create notes folders, rename folder labels through the folder selector, pin notes, and search by title/body.
 - [ ] Attach a note to a website and use the current-site filter.
 - [ ] Confirm private tabs do not silently associate their URLs with saved notes.
