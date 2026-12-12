@@ -315,10 +315,11 @@ class BudgetsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final now = DateTime.now();
-    final budgets = store.budgets.where((b) =>
-      (b.month == null || b.month == now.month) &&
-      (b.year == null || b.year == now.year)).toList();
-    return AnimatedBuilder(animation: store, builder: (context, _) => ListView(
+    return AnimatedBuilder(animation: store, builder: (context, _) {
+      final budgets = store.budgets.where((b) =>
+        (b.month == null || b.month == now.month) &&
+        (b.year == null || b.year == now.year)).toList();
+      return ListView(
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 90),
       children: [
         Row(children: [
@@ -367,7 +368,8 @@ class BudgetsPage extends StatelessWidget {
             );
           }),
       ],
-    ));
+    );
+    });
   }
 }
 
@@ -643,6 +645,7 @@ Future<void> showAddTransaction(BuildContext context, MontraStore store) async {
   final amountController = TextEditingController();
   var type = TransactionType.expense;
   var category = 'Food';
+  var accountId = store.activeAccounts.first.id;
   const categories = ['Food', 'Bills', 'Transport', 'Shopping', 'Health', 'Income', 'Other'];
   await showModalBottomSheet<void>(
     context: context, isScrollControlled: true, showDragHandle: true,
@@ -672,6 +675,12 @@ Future<void> showAddTransaction(BuildContext context, MontraStore store) async {
           items: categories.map((item) => DropdownMenuItem(value: item, child: Text(item))).toList(),
           onChanged: (value) { if (value != null) setSheetState(() => category = value); },
         ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          value: accountId, decoration: const InputDecoration(labelText: 'Account'),
+          items: store.activeAccounts.map((account) => DropdownMenuItem(value: account.id, child: Text(account.name))).toList(),
+          onChanged: (value) { if (value != null) setSheetState(() => accountId = value); },
+        ),
         const SizedBox(height: 20),
         SizedBox(width: double.infinity, child: FilledButton(
           onPressed: () async {
@@ -685,7 +694,7 @@ Future<void> showAddTransaction(BuildContext context, MontraStore store) async {
               id: DateTime.now().microsecondsSinceEpoch.toString(),
               title: title, amount: amount,
               category: type == TransactionType.income ? 'Income' : category,
-              date: DateTime.now(), type: type,
+              date: DateTime.now(), type: type, accountId: accountId,
             ));
             if (context.mounted) Navigator.pop(context);
           },
@@ -724,7 +733,7 @@ Future<void> showSettings(BuildContext context, MontraStore store) async {
           onChanged: (value) { if (value != null) store.setCurrency(value); },
         ),
         const SizedBox(height: 18),
-        Text('Your entries stay on this device in this prototype. No bank account is connected.', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        Text('Your financial records stay on this device. MONTRA does not connect to your bank.', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
       ]),
     )),
   );
