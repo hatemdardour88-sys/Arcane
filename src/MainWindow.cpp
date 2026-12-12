@@ -1586,6 +1586,7 @@ void MainWindow::refreshNotesList()
     if(migrated)st.setValue("browser/notes",ns);
     const QString query=m_notesSearch?m_notesSearch->text():QString();
     const QString selected=m_selectedNoteId;
+    QSignalBlocker listSignals(m_notesList);
     m_notesList->clear();
     if(auto *pages=m_notesPage->findChild<QPushButton*>("notesPagesButton"))pages->setEnabled(!m_showNotesTrash);
     if(auto *trash=m_notesPage->findChild<QPushButton*>("notesTrashButton"))trash->setEnabled(m_showNotesTrash);
@@ -1608,6 +1609,7 @@ void MainWindow::refreshNotesList()
         m_notesEditor->clear();
         if(auto *restore=m_notesPage->findChild<QPushButton*>("notesRestoreButton"))restore->hide();
     }
+    listSignals.unblock();
     if(m_notesList->count()&&m_notesList->currentRow()<0)m_notesList->setCurrentRow(0);
 }
 void MainWindow::showNotesManager()
