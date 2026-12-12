@@ -79,6 +79,7 @@ This checklist records what must be exercised on a real Windows machine before a
 - [ ] Verify frozen-tab reactivation and check that audible or active real-time pages remain responsive.
 - [ ] End a microphone/camera session in a background tab and confirm the tab can become eligible for freezing again after the page engine reports it inactive.
 - [ ] Test Windows display scaling, keyboard-only navigation, focus indicators, and reduced-motion expectations.
+- [ ] Verify the address-bar security indicator distinguishes HTTPS from plain HTTP and explains the difference.
 - [ ] Verify TLS certificate errors are not bypassed.
 - [ ] Verify external protocols and executable downloads require safe user-mediated handling.
 - [ ] Verify Chromium sandboxing remains enabled in packaged builds.
