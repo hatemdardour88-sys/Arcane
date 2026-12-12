@@ -81,11 +81,34 @@ jobs:
           cache: true
       - name: Generate platform scaffolding
         run: flutter create --platforms=windows,android,ios --project-name montra --org com.hatemdardour .
-      - name: Set Android compile SDK for current plugins
+      - name: Set Android app compile SDK
         run: sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts
       - name: Remove generated placeholder widget test
         run: rm -f test/widget_test.dart
       - run: flutter pub get
+      - name: Align file_picker Android compile SDK with its lifecycle dependency
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          matches = list(Path.home().glob(".pub-cache/hosted/pub.dev/file_picker-*/android/build.gradle*"))
+          if not matches:
+              raise SystemExit("Could not locate file_picker Android Gradle build file")
+          for path in matches:
+              source = path.read_text()
+              updated, count = re.subn(
+                  r"(compileSdkVersion\\s+|compileSdk\\s*=\\s*)[0-9]+",
+                  r"\\g<1>36",
+                  source,
+              )
+              if count:
+                  path.write_text(updated)
+                  print(f"Updated {path} to compileSdk 36")
+              else:
+                  print(f"No numeric compileSdk declaration changed in {path}")
+          PY
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
