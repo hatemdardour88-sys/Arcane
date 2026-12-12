@@ -30,6 +30,9 @@ jobs:
           cache: true
       - name: Generate platform scaffolding
         run: flutter create --platforms=windows,android,ios --project-name montra --org com.hatemdardour .
+      - name: Remove generated placeholder widget test
+        shell: pwsh
+        run: Remove-Item test/widget_test.dart -ErrorAction SilentlyContinue
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
@@ -54,6 +57,8 @@ jobs:
           cache: true
       - name: Generate platform scaffolding
         run: flutter create --platforms=windows,android,ios --project-name montra --org com.hatemdardour .
+      - name: Remove generated placeholder widget test
+        run: rm -f test/widget_test.dart
       - run: flutter pub get
       - run: flutter build ios --release --no-codesign
       - uses: actions/upload-artifact@v4
@@ -76,6 +81,8 @@ jobs:
           cache: true
       - name: Generate platform scaffolding
         run: flutter create --platforms=windows,android,ios --project-name montra --org com.hatemdardour .
+      - name: Remove generated placeholder widget test
+        run: rm -f test/widget_test.dart
       - run: flutter pub get
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
