@@ -3,6 +3,8 @@
 #include <QApplication>
 #include <QJsonArray>
 #include <QSettings>
+#include <QUrl>
+#include <QJsonDocument>
 #include <QtMath>
 
 namespace {
@@ -148,7 +150,7 @@ ThemePalette ThemeManager::palette(const ThemeDefinition &theme, bool dark)
     const QColor border = dark ? QColor("#383241") : QColor("#dfd9e6");
     return {
         cssGradient(theme, dark), sidebar.name(QColor::HexRgb),
-        surface.name(QColor::HexRgb), raised.name(QColor::HexRgb),
+        QString("rgba(%1,%2,%3,%4)").arg(surface.red()).arg(surface.green()).arg(surface.blue()).arg(qBound(135, 255 - theme.glass * 2, 255)), raised.name(QColor::HexRgb),
         text.name(QColor::HexRgb), muted.name(QColor::HexRgb),
         hover.name(QColor::HexRgb), selected.name(QColor::HexRgb),
         border.name(QColor::HexRgb), accent.name(QColor::HexRgb)
