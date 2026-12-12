@@ -89,6 +89,12 @@
 #include <QUrlQuery>
 #include <QTimer>
 #include <QEasingCurve>
+#include <QMouseEvent>
+#include <QWindow>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <windowsx.h>
+#endif
 
 class BasicRequestBlocker final : public QWebEngineUrlRequestInterceptor
 {
@@ -261,6 +267,37 @@ QIcon makeSidebarIcon(const QString &name)
     return QIcon(pixmap);
 }
 
+class WindowDragArea final : public QWidget
+{
+public:
+    explicit WindowDragArea(QMainWindow *window, QWidget *parent = nullptr)
+        : QWidget(parent), m_window(window)
+    {
+        setCursor(Qt::ArrowCursor);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        setMinimumHeight(34);
+    }
+protected:
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::LeftButton && m_window && m_window->windowHandle())
+            m_window->windowHandle()->startSystemMove();
+        QWidget::mousePressEvent(event);
+    }
+    void mouseDoubleClickEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::LeftButton && m_window) {
+            if (m_window->isMaximized()) m_window->showNormal();
+            else m_window->showMaximized();
+            event->accept();
+            return;
+        }
+        QWidget::mouseDoubleClickEvent(event);
+    }
+private:
+    QMainWindow *m_window = nullptr;
+};
+
 QString newTabHtml(bool dark, const QString &searchEngine)
 {
     const QString background = dark ? "#17151d" : "#f5f3f8";
@@ -312,6 +349,7 @@ h1{font-size:44px;line-height:1.08;letter-spacing:-.055em;margin:20px 0 10px;fon
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
+    setWindowFlags(Qt::Window | Qt::FramelessWindowHint);
     resize(1440, 900);
     setMinimumSize(980, 640);
     setWindowIcon(QIcon(":/assets/arcane.png"));
@@ -355,11 +393,52 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 void MainWindow::buildInterface()
 {
     m_central = new QWidget(this);
-    auto *root = new QHBoxLayout(m_central);
+    auto *root = new QVBoxLayout(m_central);
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
 
-    m_sidebar = new QWidget(m_central);
+    auto *titleBar = new QWidget(m_central);
+    titleBar->setObjectName("windowTitleBar");
+    titleBar->setFixedHeight(38);
+    auto *titleLayout = new QHBoxLayout(titleBar);
+    titleLayout->setContentsMargins(14, 0, 7, 0);
+    titleLayout->setSpacing(8);
+    auto *titleBrand = new QLabel("ARCANE", titleBar);
+    titleBrand->setObjectName("windowTitleBrand");
+    titleBrand->setText("◈  ARCANE");
+    titleBrand->setStyleSheet("font-size:11px;font-weight:800;letter-spacing:1.5px;background:transparent;color:#c9c2d0;");
+    titleLayout->addWidget(titleBrand);
+    auto *dragArea = new WindowDragArea(this, titleBar);
+    titleLayout->addWidget(dragArea, 1);
+    auto makeWindowButton = [titleBar](const QString &glyph, const QString &name) {
+        auto *button = new QPushButton(glyph, titleBar);
+        button->setObjectName(name);
+        button->setFixedSize(42, 30);
+        button->setFocusPolicy(Qt::NoFocus);
+        button->setCursor(Qt::PointingHandCursor);
+        button->setStyleSheet("QPushButton{border:0;border-radius:6px;background:transparent;color:#c9c2d0;font-size:15px;} QPushButton:hover{background:rgba(160,150,175,38);} QPushButton#windowClose:hover{background:#d94b55;color:white;}");
+        return button;
+    };
+    auto *minimizeButton = makeWindowButton("—", "windowMinimize");
+    auto *maximizeButton = makeWindowButton("□", "windowMaximize");
+    auto *closeButton = makeWindowButton("×", "windowClose");
+    titleLayout->addWidget(minimizeButton);
+    titleLayout->addWidget(maximizeButton);
+    titleLayout->addWidget(closeButton);
+    connect(minimizeButton, &QPushButton::clicked, this, &QWidget::showMinimized);
+    connect(maximizeButton, &QPushButton::clicked, this, [this] {
+        if (isMaximized()) showNormal();
+        else showMaximized();
+    });
+    connect(closeButton, &QPushButton::clicked, this, &QWidget::close);
+    root->addWidget(titleBar);
+
+    auto *body = new QWidget(m_central);
+    auto *bodyLayout = new QHBoxLayout(body);
+    bodyLayout->setContentsMargins(0, 0, 0, 0);
+    bodyLayout->setSpacing(0);
+
+    m_sidebar = new QWidget(body);
     m_sidebar->setObjectName("sidebar");
     m_sidebar->setMinimumWidth(252);
     m_sidebar->setMaximumWidth(252);
@@ -523,7 +602,7 @@ void MainWindow::buildInterface()
     connect(help, &QPushButton::clicked, this, [this] { showFirstRunTutorial(true); });
     side->addWidget(theme);
 
-    auto *content = new QWidget(m_central);
+    auto *content = new QWidget(body);
     auto *contentLayout = new QVBoxLayout(content);
     contentLayout->setContentsMargins(12, 10, 12, 0);
     contentLayout->setSpacing(8);
@@ -655,8 +734,9 @@ void MainWindow::buildInterface()
     contentLayout->addWidget(m_contentStack, 1);
     buildNotesWorkspace(m_notesPage);
 
-    root->addWidget(m_sidebar);
-    root->addWidget(content, 1);
+    bodyLayout->addWidget(m_sidebar);
+    bodyLayout->addWidget(content, 1);
+    root->addWidget(body, 1);
     setCentralWidget(m_central);
 
     auto shortcut = [this](const QKeySequence &sequence, auto callback) {
@@ -788,6 +868,39 @@ bool MainWindow::restoreSession()
     const int activeTab = settings.value("browser/sessionActiveTab", m_tabs->count() - 1).toInt();
     if (activeTab >= 0 && activeTab < m_tabs->count()) m_tabs->setCurrentIndex(activeTab);
     return m_tabs->count() > 0;
+}
+
+bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, qintptr *result)
+{
+#ifdef Q_OS_WIN
+    if (eventType == "windows_generic_MSG" || eventType == "windows_dispatcher_MSG") {
+        auto *msg = static_cast<MSG *>(message);
+        if (msg && msg->message == WM_NCHITTEST) {
+            RECT rect{};
+            const HWND hwnd = reinterpret_cast<HWND>(winId());
+            if (GetWindowRect(hwnd, &rect)) {
+                const int border = GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER);
+                const int x = GET_X_LPARAM(msg->lParam);
+                const int y = GET_Y_LPARAM(msg->lParam);
+                const bool left = x >= rect.left && x < rect.left + border;
+                const bool right = x < rect.right && x >= rect.right - border;
+                const bool top = y >= rect.top && y < rect.top + border;
+                const bool bottom = y < rect.bottom && y >= rect.bottom - border;
+                if (top && left) *result = HTTOPLEFT;
+                else if (top && right) *result = HTTOPRIGHT;
+                else if (bottom && left) *result = HTBOTTOMLEFT;
+                else if (bottom && right) *result = HTBOTTOMRIGHT;
+                else if (left) *result = HTLEFT;
+                else if (right) *result = HTRIGHT;
+                else if (top) *result = HTTOP;
+                else if (bottom) *result = HTBOTTOM;
+                else return QMainWindow::nativeEvent(eventType, message, result);
+                return true;
+            }
+        }
+    }
+#endif
+    return QMainWindow::nativeEvent(eventType, message, result);
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)
