@@ -7,11 +7,11 @@ MONTRA is an iOS-first personal finance app built with Flutter and designed arou
 ## Product direction
 
 - iPhone-first development, with Android and Windows targets planned from the same Flutter codebase.
-- Manually recorded income and expenses, assigned to individual accounts.
+- Manually recorded income and expenses, assigned to individual accounts, with editable transaction details.
 - Multiple cash, bank, card, savings and other accounts.
 - Account-to-account transfers that do not inflate income or spending totals.
 - Custom monthly category budgets with live spending progress.
-- Weekly spending chart calculated from actual transactions.
+- Searchable activity history with All, Income and Expenses filters.\n- Weekly spending chart calculated from actual transactions.
 - Recurring income and expenses with automatic catch-up when the app opens.
 - JSON backup export and restore.
 - Dark and light appearance, with TND as the default display currency. Changing this setting changes the displayed currency label only; no foreign-exchange conversion is performed.
