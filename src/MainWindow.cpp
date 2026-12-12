@@ -1673,9 +1673,29 @@ void MainWindow::refreshNotesList()
         QVariantMap n=ns[i].toMap();
         if(n.value("id").toString().isEmpty()){n["id"]=QUuid::createUuid().toString(QUuid::WithoutBraces);migrated=true;}
         if(!n.contains("workspace")){n["workspace"]=m_currentWorkspace;migrated=true;}
+        if(!n.contains("folder")||n.value("folder").toString().trimmed().isEmpty()){n["folder"]="General";migrated=true;}
         ns[i]=n;
     }
     if(migrated)st.setValue("browser/notes",ns);
+
+    const QString folderKey="browser/noteFolders/"+QString::fromLatin1(QUrl::toPercentEncoding(m_currentWorkspace));
+    QStringList folderNames=st.value(folderKey).toStringList();
+    if(!folderNames.contains("General"))folderNames.prepend("General");
+    for(const QVariant &value:ns){
+        const QVariantMap note=value.toMap();
+        if(note.value("workspace",m_currentWorkspace).toString()!=m_currentWorkspace||note.value("trashed").toBool())continue;
+        const QString folder=note.value("folder","General").toString();
+        if(!folderNames.contains(folder))folderNames.append(folder);
+    }
+    const QString previousFolder=m_notesFolderFilter?m_notesFolderFilter->currentText():QString("All folders");
+    if(m_notesFolderFilter){
+        QSignalBlocker folderSignals(m_notesFolderFilter);
+        m_notesFolderFilter->clear();
+        m_notesFolderFilter->addItem("All folders");
+        m_notesFolderFilter->addItems(folderNames);
+        m_notesFolderFilter->setCurrentText(folderNames.contains(previousFolder)?previousFolder:"All folders");
+    }
+    const QString folderFilter=m_notesFolderFilter?m_notesFolderFilter->currentText():QString("All folders");
     const QString query=m_notesSearch?m_notesSearch->text():QString();
     const QString selected=m_selectedNoteId;
     QSignalBlocker listSignals(m_notesList);
@@ -1688,6 +1708,7 @@ void MainWindow::refreshNotesList()
         const QVariantMap n=v.toMap();
         if(n.value("workspace",m_currentWorkspace).toString()!=m_currentWorkspace)continue;
         if(n.value("trashed").toBool()!=m_showNotesTrash)continue;
+        if(!m_showNotesTrash&&folderFilter!="All folders"&&n.value("folder","General").toString()!=folderFilter)continue;
         const QString title=n.value("title","Untitled").toString(),body=n.value("body").toString();
         if(!query.isEmpty()&&!title.contains(query,Qt::CaseInsensitive)&&!body.contains(query,Qt::CaseInsensitive))continue;
         auto *item=new QListWidgetItem(title);
