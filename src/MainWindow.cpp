@@ -279,10 +279,35 @@ public:
     using CommandHandler = std::function<void(const QString &)>;
     explicit SlashNotesEditor(QWidget *parent = nullptr) : QTextEdit(parent) {}
     void setCommandHandler(CommandHandler handler) { m_handler = std::move(handler); }
+
 protected:
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::LeftButton) {
+            const QTextCursor hit = cursorForPosition(event->pos());
+            const QString line = hit.block().text();
+            if ((line.startsWith(QString::fromUtf8("☐ ")) ||
+                 line.startsWith(QString::fromUtf8("☑ "))) && hit.positionInBlock() <= 2) {
+                toggleTodo(hit.block());
+                event->accept();
+                return;
+            }
+        }
+        QTextEdit::mousePressEvent(event);
+    }
+
     void keyPressEvent(QKeyEvent *event) override
     {
-        if (event->key() == Qt::Key_Slash && textCursor().block().text().trimmed().isEmpty()) {
+        const QTextCursor current = textCursor();
+        const QString line = current.block().text();
+        if (event->key() == Qt::Key_Space && current.positionInBlock() <= 2 &&
+            (line.startsWith(QString::fromUtf8("☐ ")) ||
+             line.startsWith(QString::fromUtf8("☑ ")))) {
+            toggleTodo(current.block());
+            event->accept();
+            return;
+        }
+        if (event->key() == Qt::Key_Slash && current.block().text().trimmed().isEmpty()) {
             QMenu menu(this);
             const QList<QPair<QString,QString>> commands = {
                 {"Text","text"},{"Heading 1","h1"},{"Heading 2","h2"},{"Heading 3","h3"},
@@ -300,7 +325,22 @@ protected:
         }
         QTextEdit::keyPressEvent(event);
     }
+
 private:
+    void toggleTodo(const QTextBlock &block)
+    {
+        const QString line = block.text();
+        if (!line.startsWith(QString::fromUtf8("☐ ")) &&
+            !line.startsWith(QString::fromUtf8("☑ "))) return;
+        QTextCursor cursor(block);
+        cursor.beginEditBlock();
+        cursor.movePosition(QTextCursor::NextCharacter);
+        cursor.insertText(line.startsWith(QString::fromUtf8("☐ "))
+            ? QString::fromUtf8("☑") : QString::fromUtf8("☐"));
+        cursor.endEditBlock();
+        setTextCursor(cursor);
+    }
+
     CommandHandler m_handler;
 };
 
