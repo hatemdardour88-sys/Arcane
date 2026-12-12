@@ -49,6 +49,10 @@ int main(int argc, char *argv[])
                     app.exit(3);
                     return;
                 }
+                if (!screen->availableGeometry().contains(window.frameGeometry())) {
+                    app.exit(6);
+                    return;
+                }
                 const QPixmap capture = screen->grabWindow(window.winId());
                 if (capture.isNull() || !capture.save(screenshotPath)) {
                     app.exit(4);
