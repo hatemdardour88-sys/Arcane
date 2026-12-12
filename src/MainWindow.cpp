@@ -2453,12 +2453,12 @@ void MainWindow::buildSettingsWorkspace(QWidget *parent)
     auto *back=new QPushButton("←  Back to browser",parent);back->setObjectName("navItem");top->addWidget(back);
     connect(back,&QPushButton::clicked,this,[this]{m_contentStack->setCurrentWidget(m_tabs);});root->addLayout(top);
     auto *content=new QWidget(parent);auto *form=new QFormLayout(content);form->setVerticalSpacing(16);form->setHorizontalSpacing(20);
-    auto *search=new QComboBox(content);search->addItems({"Google","Bing","DuckDuckGo","Brave Search"});search->setCurrentText(m_searchEngine);
-    auto *preset=new QComboBox(content);for(const auto &t:ThemeManager::presets())preset->addItem(t.name,t.id);
-    auto *appearance=new QComboBox(content);appearance->addItems({"Dark","Light","System"});
-    auto *name=new QLineEdit(content);auto *angle=new QSlider(Qt::Horizontal,content);angle->setRange(0,360);
-    auto *grain=new QSlider(Qt::Horizontal,content);grain->setRange(0,12);auto *glass=new QSlider(Qt::Horizontal,content);glass->setRange(0,60);
-    auto *preview=new QLabel("ARCANE · Your tabs, spaces and ideas.",content);preview->setMinimumHeight(100);preview->setAlignment(Qt::AlignCenter);preview->setWordWrap(true);
+    auto *search=new QComboBox(content);search->setObjectName("settingsSearch");search->addItems({"Google","Bing","DuckDuckGo","Brave Search"});search->setCurrentText(m_searchEngine);
+    auto *preset=new QComboBox(content);preset->setObjectName("settingsPreset");for(const auto &t:ThemeManager::presets())preset->addItem(t.name,t.id);preset->addItem("Custom","custom");
+    auto *appearance=new QComboBox(content);appearance->setObjectName("settingsAppearance");appearance->addItems({"Dark","Light","System"});
+    auto *name=new QLineEdit(content);name->setObjectName("settingsThemeName");auto *angle=new QSlider(Qt::Horizontal,content);angle->setObjectName("settingsAngle");angle->setRange(0,360);
+    auto *grain=new QSlider(Qt::Horizontal,content);grain->setObjectName("settingsGrain");grain->setRange(0,12);auto *glass=new QSlider(Qt::Horizontal,content);glass->setObjectName("settingsGlass");glass->setRange(0,60);
+    auto *preview=new QLabel("ARCANE · Your tabs, spaces and ideas.",content);preview->setObjectName("settingsPreview");preview->setMinimumHeight(100);preview->setAlignment(Qt::AlignCenter);preview->setWordWrap(true);
     preview->setStyleSheet("border-radius:16px;padding:20px;font-size:18px;font-weight:700;");
     auto *files=new QHBoxLayout;auto *import=new QPushButton("Import theme…",content);auto *export=new QPushButton("Export theme…",content);files->addWidget(import);files->addWidget(export);files->addStretch();
     auto *apply=new QPushButton("Save theme for this workspace",content);apply->setObjectName("sideAction");
@@ -2516,7 +2516,16 @@ void MainWindow::buildSettingsWorkspace(QWidget *parent)
 
 void MainWindow::manageBrowserSettings()
 {
-    if(m_contentStack&&m_settingsPage)m_contentStack->setCurrentWidget(m_settingsPage);
+    if(!m_contentStack||!m_settingsPage)return;
+    const ThemeDefinition theme=ThemeManager::load(m_currentWorkspace);
+    if(auto *w=m_settingsPage->findChild<QComboBox*>("settingsSearch"))w->setCurrentText(m_searchEngine);
+    if(auto *w=m_settingsPage->findChild<QComboBox*>("settingsPreset"))w->setCurrentIndex(w->findData(theme.id));
+    if(auto *w=m_settingsPage->findChild<QComboBox*>("settingsAppearance"))w->setCurrentText(theme.appearance);
+    if(auto *w=m_settingsPage->findChild<QLineEdit*>("settingsThemeName"))w->setText(theme.name);
+    if(auto *w=m_settingsPage->findChild<QSlider*>("settingsAngle"))w->setValue(theme.gradientAngle);
+    if(auto *w=m_settingsPage->findChild<QSlider*>("settingsGrain"))w->setValue(theme.grain);
+    if(auto *w=m_settingsPage->findChild<QSlider*>("settingsGlass"))w->setValue(theme.glass);
+    m_contentStack->setCurrentWidget(m_settingsPage);
 }
 
 void MainWindow::showPrivacySettings()
