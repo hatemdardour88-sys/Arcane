@@ -68,6 +68,7 @@
 #include <QCloseEvent>
 #include <QFormLayout>
 #include <QGridLayout>
+#include <QScrollArea>
 #include <QFont>
 #include <QStyle>
 #include <QFileDialog>
@@ -577,29 +578,42 @@ void MainWindow::buildInterface()
     m_sidebar->setObjectName("sidebar");
     m_sidebar->setMinimumWidth(252);
     m_sidebar->setMaximumWidth(252);
-    auto *side = new QVBoxLayout(m_sidebar);
+    auto *sidebarRoot = new QVBoxLayout(sidebarContent);
+    sidebarRoot->setContentsMargins(0, 0, 0, 0);
+    sidebarRoot->setSpacing(0);
+    auto *sidebarScroll = new QScrollArea(sidebarContent);
+    sidebarScroll->setObjectName("sidebarScroll");
+    sidebarScroll->setWidgetResizable(true);
+    sidebarScroll->setFrameShape(QFrame::NoFrame);
+    sidebarScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    sidebarScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    auto *sidebarContent = new QWidget(sidebarScroll);
+    sidebarContent->setObjectName("sidebarContent");
+    auto *side = new QVBoxLayout(sidebarContent);
     side->setContentsMargins(16, 20, 12, 16);
-    side->setSpacing(10);
+    side->setSpacing(8);
+    sidebarScroll->setWidget(sidebarContent);
+    sidebarRoot->addWidget(sidebarScroll);
 
-    auto *brand = new QPushButton("ARCANE", m_sidebar);
+    auto *brand = new QPushButton("ARCANE", sidebarContent);
     brand->setObjectName("brand");
     brand->setIcon(QIcon(":/assets/arcane.png"));
     brand->setIconSize(QSize(30, 30));
     brand->setCursor(Qt::PointingHandCursor);
     side->addWidget(brand);
 
-    auto *newTabButton = new QPushButton("New tab", m_sidebar);
+    auto *newTabButton = new QPushButton("New tab", sidebarContent);
     newTabButton->setObjectName("sideAction");
     newTabButton->setIcon(makeSidebarIcon("new"));
     newTabButton->setIconSize(QSize(17, 17));
     connect(newTabButton, &QPushButton::clicked, this, [this] { addTab(); });
     side->addWidget(newTabButton);
 
-    auto *workspaceLabel = new QPushButton("WORKSPACE", m_sidebar);
+    auto *workspaceLabel = new QPushButton("WORKSPACE", sidebarContent);
     workspaceLabel->setObjectName("sectionLabel");
     workspaceLabel->setEnabled(false);
     side->addWidget(workspaceLabel);
-    m_workspaceSelector = new QComboBox(m_sidebar);
+    m_workspaceSelector = new QComboBox(sidebarContent);
     m_workspaceSelector->setObjectName("workspaceSelector");
     QSettings workspaceSettings;
     QStringList workspaces = workspaceSettings.value("browser/workspaces").toStringList();
@@ -609,17 +623,17 @@ void MainWindow::buildInterface()
     m_workspaceSelector->addItems(workspaces);
     m_workspaceSelector->setCurrentText(m_currentWorkspace);
     side->addWidget(m_workspaceSelector);
-    auto *addWorkspace = new QPushButton("Manage workspaces", m_sidebar);
+    auto *addWorkspace = new QPushButton("Manage workspaces", sidebarContent);
     addWorkspace->setObjectName("navItem");
     side->addWidget(addWorkspace);
     connect(addWorkspace, &QPushButton::clicked, this, &MainWindow::manageWorkspaces);
 
     auto *favoritesHeader = new QHBoxLayout();
-    auto *favoritesLabel = new QLabel("FAVORITES", m_sidebar);
+    auto *favoritesLabel = new QLabel("FAVORITES", sidebarContent);
     favoritesLabel->setObjectName("sectionLabel");
     favoritesHeader->addWidget(favoritesLabel);
     favoritesHeader->addStretch();
-    auto *editFavorites = new QToolButton(m_sidebar);
+    auto *editFavorites = new QToolButton(sidebarContent);
     editFavorites->setObjectName("favoriteMoreButton");
     editFavorites->setText("···");
     editFavorites->setToolTip("Manage favorites");
@@ -628,7 +642,7 @@ void MainWindow::buildInterface()
     side->addLayout(favoritesHeader);
     connect(editFavorites, &QToolButton::clicked, this, &MainWindow::customizeHomePage);
 
-    m_sidebarFavorites = new QWidget(m_sidebar);
+    m_sidebarFavorites = new QWidget(sidebarContent);
     m_sidebarFavorites->setObjectName("favoritePanel");
     auto *favoriteGrid = new QGridLayout(m_sidebarFavorites);
     favoriteGrid->setContentsMargins(1, 0, 1, 0);
@@ -637,10 +651,10 @@ void MainWindow::buildInterface()
     side->addWidget(m_sidebarFavorites);
     syncSidebarFavorites();
 
-    auto *tabsLabel = new QLabel("TABS", m_sidebar);
+    auto *tabsLabel = new QLabel("TABS", sidebarContent);
     tabsLabel->setObjectName("sectionLabel");
     side->addWidget(tabsLabel);
-    m_sidebarTabList = new QListWidget(m_sidebar);
+    m_sidebarTabList = new QListWidget(sidebarContent);
     m_sidebarTabList->setObjectName("sidebarTabs");
     m_sidebarTabList->setFrameShape(QFrame::NoFrame);
     m_sidebarTabList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -690,9 +704,9 @@ void MainWindow::buildInterface()
         }
     });
 
-    auto *home = new QPushButton("Home", m_sidebar);
-    auto *notes = new QPushButton("Notes", m_sidebar);
-    auto *bookmarks = new QPushButton("Bookmarks", m_sidebar);
+    auto *home = new QPushButton("Home", sidebarContent);
+    auto *notes = new QPushButton("Notes", sidebarContent);
+    auto *bookmarks = new QPushButton("Bookmarks", sidebarContent);
     home->setIcon(makeSidebarIcon("home"));
     notes->setIcon(makeSidebarIcon("note"));
     bookmarks->setIcon(makeSidebarIcon("bookmark"));
@@ -704,25 +718,25 @@ void MainWindow::buildInterface()
     connect(home, &QPushButton::clicked, this, [this] { addTab(); });
     connect(notes, &QPushButton::clicked, this, &MainWindow::showNotesManager);
     connect(bookmarks, &QPushButton::clicked, this, &MainWindow::showBookmarksManager);
-    auto *history = new QPushButton("History", m_sidebar);
+    auto *history = new QPushButton("History", sidebarContent);
     history->setIcon(makeSidebarIcon("history"));
     history->setIconSize(QSize(17, 17));
     history->setObjectName("navItem");
     side->insertWidget(side->indexOf(home) + 3, history);
     connect(history, &QPushButton::clicked, this, &MainWindow::showHistoryManager);
-    auto *downloads = new QPushButton("Downloads", m_sidebar);
+    auto *downloads = new QPushButton("Downloads", sidebarContent);
     downloads->setIcon(makeSidebarIcon("download"));
     downloads->setIconSize(QSize(17, 17));
     downloads->setObjectName("navItem");
     side->addWidget(downloads);
     connect(downloads, &QPushButton::clicked, this, &MainWindow::showDownloadsManager);
-    auto *import = new QPushButton("Import browser data", m_sidebar);
+    auto *import = new QPushButton("Import browser data", sidebarContent);
     import->setIcon(makeSidebarIcon("import"));
     import->setIconSize(QSize(17, 17));
     import->setObjectName("navItem");
     side->addWidget(import);
     connect(import, &QPushButton::clicked, this, &MainWindow::importBrowserData);
-    auto *permissions = new QPushButton("Site permissions", m_sidebar);
+    auto *permissions = new QPushButton("Site permissions", sidebarContent);
     permissions->setIcon(makeSidebarIcon("shield"));
     permissions->setIconSize(QSize(17, 17));
     permissions->setObjectName("navItem");
@@ -730,7 +744,7 @@ void MainWindow::buildInterface()
     connect(permissions, &QPushButton::clicked, this, &MainWindow::manageSitePermissions);
     side->addStretch();
 
-    auto *theme = new QPushButton("Toggle appearance", m_sidebar);
+    auto *theme = new QPushButton("Toggle appearance", sidebarContent);
     theme->setIcon(makeSidebarIcon("appearance"));
     theme->setIconSize(QSize(17, 17));
     theme->setObjectName("navItem");
@@ -739,25 +753,25 @@ void MainWindow::buildInterface()
         const int current = modes.indexOf(m_themeMode);
         setThemeMode(modes[(current + 1) % modes.size()]);
     });
-    auto *homeSettings = new QPushButton("Customize home", m_sidebar);
+    auto *homeSettings = new QPushButton("Customize home", sidebarContent);
     homeSettings->setIcon(makeSidebarIcon("sparkles"));
     homeSettings->setIconSize(QSize(17, 17));
     homeSettings->setObjectName("navItem");
     side->addWidget(homeSettings);
     connect(homeSettings, &QPushButton::clicked, this, &MainWindow::customizeHomePage);
-    auto *browserSettings = new QPushButton("Browser settings", m_sidebar);
+    auto *browserSettings = new QPushButton("Browser settings", sidebarContent);
     browserSettings->setIcon(makeSidebarIcon("settings"));
     browserSettings->setIconSize(QSize(17, 17));
     browserSettings->setObjectName("navItem");
     side->addWidget(browserSettings);
     connect(browserSettings, &QPushButton::clicked, this, &MainWindow::manageBrowserSettings);
-    auto *privacy = new QPushButton("Privacy settings", m_sidebar);
+    auto *privacy = new QPushButton("Privacy settings", sidebarContent);
     privacy->setIcon(makeSidebarIcon("privacy"));
     privacy->setIconSize(QSize(17, 17));
     privacy->setObjectName("navItem");
     side->addWidget(privacy);
     connect(privacy, &QPushButton::clicked, this, &MainWindow::showPrivacySettings);
-    auto *help = new QPushButton("Replay introduction", m_sidebar);
+    auto *help = new QPushButton("Replay introduction", sidebarContent);
     help->setIcon(makeSidebarIcon("help"));
     help->setIconSize(QSize(17, 17));
     help->setObjectName("navItem");
@@ -1524,11 +1538,13 @@ QToolButton#windowMinimize,QToolButton#windowMaximize,QToolButton#windowClose{ba
 QToolButton#windowMinimize:hover,QToolButton#windowMaximize:hover{background:%7;color:%5}
 QToolButton#windowClose:hover{background:#d94b55;color:white}
 #sidebar{background:%2;border-right:1px solid %9}
+QScrollArea#sidebarScroll{background:transparent;border:0}
+QScrollArea#sidebarScroll QWidget#sidebarContent{background:transparent}
 #brand{font-size:14px;font-weight:750;letter-spacing:2px;padding:6px 5px 9px;text-align:left;background:transparent;color:%5}
 #brand:hover{background:transparent}
 #sideAction{background:%7;border:1px solid %9;border-radius:11px;font-weight:650;padding:10px 12px;color:%5}
 #sideAction:hover{background:%8;border-color:%10}
-#sectionLabel{color:%4;font-size:9px;font-weight:750;letter-spacing:1.7px;padding:12px 8px 4px}
+#sectionLabel{background:transparent;border:0;color:%4;font-size:9px;font-weight:750;letter-spacing:1.7px;padding:12px 8px 4px}
 #favoritePanel{background:transparent}
 QToolButton#favoriteItem{background:%3;border:1px solid %9;border-radius:11px;color:%5;font-size:10px;font-weight:600;padding:6px}
 QToolButton#favoriteItem:hover{background:%7;border-color:%10}
