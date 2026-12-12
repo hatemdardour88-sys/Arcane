@@ -416,7 +416,6 @@ void MainWindow::buildInterface()
         button->setFixedSize(42, 30);
         button->setFocusPolicy(Qt::NoFocus);
         button->setCursor(Qt::PointingHandCursor);
-        button->setStyleSheet("QPushButton{border:0;border-radius:6px;background:transparent;color:#c9c2d0;font-size:15px;} QPushButton:hover{background:rgba(160,150,175,38);} QPushButton#windowClose:hover{background:#d94b55;color:white;}");
         return button;
     };
     auto *minimizeButton = makeWindowButton("—", "windowMinimize");
@@ -1327,6 +1326,11 @@ void MainWindow::setTheme(bool dark)
 
     QString sheet = QString(R"(
 QMainWindow,QWidget{background:%1;color:%5;font-family:'Segoe UI';font-size:13px}
+#windowTitleBar{background:%2;border-bottom:1px solid %9}
+#windowTitleBrand{background:transparent;color:%5}
+QPushButton#windowMinimize,QPushButton#windowMaximize,QPushButton#windowClose{background:transparent;color:%4;border:0;border-radius:6px;padding:0;font-size:15px}
+QPushButton#windowMinimize:hover,QPushButton#windowMaximize:hover{background:%7;color:%5}
+QPushButton#windowClose:hover{background:#d94b55;color:white}
 #sidebar{background:%2;border-right:1px solid %9}
 #brand{font-size:15px;font-weight:750;letter-spacing:2px;padding:7px 5px 12px;text-align:left;background:transparent;color:%5}
 #brand:hover{background:transparent}
