@@ -77,6 +77,7 @@ This checklist records what must be exercised on a real Windows machine before a
 ## Performance, accessibility, and release security
 - [ ] Measure cold startup, idle RAM, RAM at 5/10/20 tabs, and Split View memory.
 - [ ] Verify frozen-tab reactivation and check that audible or active real-time pages remain responsive.
+- [ ] End a microphone/camera session in a background tab and confirm the tab can become eligible for freezing again after the page engine reports it inactive.
 - [ ] Test Windows display scaling, keyboard-only navigation, focus indicators, and reduced-motion expectations.
 - [ ] Verify TLS certificate errors are not bypassed.
 - [ ] Verify external protocols and executable downloads require safe user-mediated handling.
