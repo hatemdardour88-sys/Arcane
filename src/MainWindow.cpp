@@ -273,6 +273,11 @@ QIcon makeSidebarIcon(const QString &name)
         p.drawLine(16, 4, 20, 5); p.drawLine(20, 5, 19, 9);
     } else if (name == "split") {
         p.drawRoundedRect(QRectF(3, 4, 18, 16), 2, 2); p.drawLine(12, 4, 12, 20);
+    } else if (name == "warning") {
+        path.moveTo(12, 3); path.lineTo(21, 20); path.lineTo(3, 20); path.closeSubpath();
+        p.drawPath(path);
+        p.drawLine(12, 9, 12, 14);
+        p.drawPoint(12, 17);
     } else if (name == "page") {
         p.drawRoundedRect(QRectF(5, 3.5, 14, 17), 2.2, 2.2);
         p.drawLine(8, 8, 16, 8);
@@ -786,6 +791,24 @@ void MainWindow::buildInterface()
     auto *back = makeTool("back", "chromeButton");
     auto *forward = makeTool("forward", "chromeButton");
     auto *reload = makeTool("reload", "chromeButton");
+    m_securityIndicator = makeTool("shield", "securityIndicator");
+    m_securityIndicator->setToolTip("Connection security");
+    connect(m_securityIndicator, &QToolButton::clicked, this, [this] {
+        QWebEngineView *view = currentView();
+        if (!view) return;
+        const QUrl url = view->url();
+        if (url.scheme() == "https") {
+            QMessageBox::information(this, "Secure connection",
+                url.host() + " uses HTTPS. Traffic is encrypted between ARCANE and the website. "
+                "HTTPS does not guarantee that a website itself is trustworthy.");
+        } else if (url.scheme() == "http") {
+            QMessageBox::warning(this, "Not secure",
+                url.host() + " uses HTTP. Traffic is not encrypted in transit.");
+        } else {
+            QMessageBox::information(this, "ARCANE page",
+                "This is an internal ARCANE page, not an external website.");
+        }
+    });
     m_address = new QLineEdit(toolbar);
     m_address->setObjectName("addressBar");
     m_address->setPlaceholderText(QString("Search %1 or enter an address").arg(m_searchEngine));
@@ -1443,6 +1466,15 @@ void MainWindow::updateAddressBar()
     if (!currentView()) return;
     const QUrl url = currentView()->url();
     m_address->setText(url.scheme() == "arcane" ? QString() : url.toDisplayString());
+    if (m_securityIndicator) {
+        const bool secure = url.scheme() == "https";
+        const bool plainHttp = url.scheme() == "http";
+        m_securityIndicator->setIcon(makeSidebarIcon(
+            secure ? "shield" : (plainHttp ? "warning" : "page")));
+        m_securityIndicator->setToolTip(secure
+            ? "HTTPS connection — traffic is encrypted"
+            : (plainHttp ? "Not secure — HTTP traffic is unencrypted" : "Internal ARCANE page"));
+    }
 }
 
 void MainWindow::setTheme(bool dark)
@@ -1512,6 +1544,8 @@ QPushButton,QToolButton{border:0;border-radius:9px;padding:8px 10px}
 QPushButton:hover,QToolButton:hover{background:%7}
 QToolButton#chromeButton{background:transparent;color:%4;font-size:17px;padding:0}
 QToolButton#chromeButton:hover{background:%7;color:%5}
+QToolButton#securityIndicator{background:transparent;padding:0}
+QToolButton#securityIndicator:hover{background:%7}
 #addressBar{background:%3;border:1px solid %9;border-radius:14px;padding:9px 15px;min-height:20px;color:%5;selection-background-color:%8}
 #addressBar:focus{border:1px solid %10;background:%11}
 QComboBox{background:%3;border:1px solid %9;border-radius:10px;padding:9px 12px;color:%5}
