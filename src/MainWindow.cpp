@@ -1435,8 +1435,8 @@ void MainWindow::buildNotesWorkspace(QWidget *parent)
     auto *trashButton = new QPushButton("Trash",left); trashButton->setObjectName("notesTrashButton");
     viewRow->addWidget(pagesButton); viewRow->addWidget(trashButton);
     m_notesList = new QListWidget(left); m_notesList->setObjectName("sidebarTabs"); m_notesList->setFrameShape(QFrame::NoFrame);
-    auto *restore = new QPushButton("Restore page",left); restore->setObjectName("navItem"); restore->hide();
-    auto *remove = new QPushButton("Move to trash",left); remove->setObjectName("navItem");
+    auto *restore = new QPushButton("Restore page",left); restore->setObjectName("notesRestoreButton"); restore->hide();
+    auto *remove = new QPushButton("Move to trash",left); remove->setObjectName("notesDeleteButton");
     ll->addWidget(m_notesSearch); ll->addWidget(label); ll->addLayout(viewRow); ll->addWidget(m_notesList,1); ll->addWidget(restore); ll->addWidget(remove);
     connect(pagesButton,&QPushButton::clicked,this,[this]{m_showNotesTrash=false;refreshNotesList();});
     connect(trashButton,&QPushButton::clicked,this,[this]{m_showNotesTrash=true;refreshNotesList();});
@@ -1530,7 +1530,7 @@ void MainWindow::refreshNotesList()
     m_notesList->clear();
     if(auto *pages=m_notesPage->findChild<QPushButton*>("notesPagesButton"))pages->setEnabled(!m_showNotesTrash);
     if(auto *trash=m_notesPage->findChild<QPushButton*>("notesTrashButton"))trash->setEnabled(m_showNotesTrash);
-    if(auto *remove=m_notesPage->findChild<QPushButton*>("navItem"))remove->setText(m_showNotesTrash?"Delete permanently":"Move to trash");
+    if(auto *remove=m_notesPage->findChild<QPushButton*>("notesDeleteButton"))remove->setText(m_showNotesTrash?"Delete permanently":"Move to trash");
     bool selectedVisible=false;
     for(const QVariant &v:ns){
         const QVariantMap n=v.toMap();
@@ -1547,7 +1547,7 @@ void MainWindow::refreshNotesList()
         m_selectedNoteId.clear();
         m_notesTitle->clear();
         m_notesEditor->clear();
-        if(auto *restore=m_notesPage->findChild<QPushButton*>("navItem"))restore->hide();
+        if(auto *restore=m_notesPage->findChild<QPushButton*>("notesRestoreButton"))restore->hide();
     }
     if(m_notesList->count()&&m_notesList->currentRow()<0)m_notesList->setCurrentRow(0);
 }
