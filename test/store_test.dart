@@ -56,13 +56,13 @@ void main() {
       id: 'salary', title: 'Salary', amount: 1200, category: 'Income',
       type: TransactionType.income, accountId: 'cash',
       frequency: RecurrenceFrequency.monthly,
-      nextDue: DateTime(2026, 10, 31)));
+      nextDue: DateTime(2026, 10, 15)));
     final first = await store.postDueRecurring(through: DateTime(2026, 12, 12));
     final second = await store.postDueRecurring(through: DateTime(2026, 12, 12));
     expect(first, 3);
     expect(second, 0);
     expect(store.totalIncome, 3600);
-    expect(store.recurring.single.nextDue, DateTime(2027, 1, 31));
+    expect(store.recurring.single.nextDue, DateTime(2027, 1, 15));
   });
 
   test('invalid backup is rejected without replacing existing data', () async {
@@ -70,7 +70,7 @@ void main() {
     await store.addTransaction(MontraTransaction(
       id: 'one', title: 'Lunch', amount: 10, category: 'Food',
       date: DateTime.utc(2026, 12, 12), type: TransactionType.expense));
-    expect(() => store.importBackupJson('{"format":"wrong","version":1}'),
+    await expectLater(store.importBackupJson('{"format":"wrong","version":1}'),
       throwsFormatException);
     expect(store.transactions.single.id, 'one');
   });
