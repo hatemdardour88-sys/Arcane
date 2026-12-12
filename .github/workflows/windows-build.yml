@@ -75,6 +75,14 @@ jobs:
             throw "ARCANE executable is missing from the installer payload"
           }
 
+      - name: Launch packaged app smoke test and capture UI
+        shell: pwsh
+        run: |
+          $screenshot = Join-Path $env:GITHUB_WORKSPACE "arcane-smoke.png"
+          $process = Start-Process -FilePath "$PWD/dist/arcane.exe" -ArgumentList @("--smoke-test", "--screenshot", $screenshot) -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "ARCANE startup smoke test failed with exit code $($process.ExitCode)" }
+          if (!(Test-Path -LiteralPath $screenshot -PathType Leaf)) { throw "ARCANE did not produce its UI screenshot" }
+
       - name: Install Inno Setup
         shell: pwsh
         run: |
@@ -92,6 +100,13 @@ jobs:
         with:
           name: ARCANE-Windows-Installer
           path: dist/installer/ARCANE-Setup-0.1.0.exe
+          if-no-files-found: error
+
+      - name: Upload Windows UI screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: ARCANE-Windows-UI-Screenshot
+          path: arcane-smoke.png
           if-no-files-found: error
 
       - name: Upload portable application
