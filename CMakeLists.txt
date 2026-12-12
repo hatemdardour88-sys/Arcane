@@ -35,3 +35,14 @@ if(WIN32)
     target_sources(arcane PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/arcane.rc")
     set_target_properties(arcane PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()
+
+include(CTest)
+if(BUILD_TESTING)
+    qt_add_executable(arcane_theme_tests
+        tests/ThemeManagerTests.cpp
+        src/ThemeManager.h
+        src/ThemeManager.cpp
+    )
+    target_link_libraries(arcane_theme_tests PRIVATE Qt6::Widgets)
+    add_test(NAME arcane_theme_regression COMMAND arcane_theme_tests)
+endif()
