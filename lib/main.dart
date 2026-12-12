@@ -786,6 +786,8 @@ Future<void> showSettings(BuildContext context, MontraStore store) async {
           ],
           onChanged: (value) { if (value != null) store.setCurrency(value); },
         ),
+        const SizedBox(height: 6),
+        Text('Changing this setting changes the currency label only; MONTRA does not convert amounts using exchange rates.', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
         const SizedBox(height: 18),
         const Text('Local backup'),
         const SizedBox(height: 6),
@@ -803,7 +805,7 @@ Future<void> showSettings(BuildContext context, MontraStore store) async {
           )),
         ]),
         const SizedBox(height: 18),
-        Text('Your financial records stay on this device. MONTRA does not connect to your bank.', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        Text('Records stay in the app’s local storage. MONTRA adds no separate encryption layer and does not connect to your bank; protect your device with a passcode.', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
       ]),
     )),
   );
