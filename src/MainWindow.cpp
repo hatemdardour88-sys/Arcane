@@ -1,6 +1,8 @@
 #include "MainWindow.h"
 
 #include <QAction>
+#include <QIcon>
+#include <QSignalBlocker>
 #include <QApplication>
 #include <QPalette>
 #include <QGraphicsOpacityEffect>
@@ -177,9 +179,11 @@ void applySecureWebSettings(QWebEngineView *view)
 
 QString newTabHtml(bool dark, const QString &searchEngine)
 {
-    const QString background = dark ? "#111318" : "#f5f6f8";
-    const QString foreground = dark ? "#f2f3f5" : "#20232a";
-    const QString muted = dark ? "#9298a5" : "#6c7280";
+    const QString background = dark ? "#17151d" : "#f5f3f8";
+    const QString foreground = dark ? "#f5f2f8" : "#282432";
+    const QString muted = dark ? "#a9a2b2" : "#777181";
+    const QString border = dark ? "#393442" : "#e2dce9";
+    const QString surface = dark ? "#211e29" : "#ffffff";
     QString shortcuts;
     QSettings settings;
     const QVariantList links = settings.value("home/shortcuts").toList();
@@ -189,26 +193,43 @@ QString newTabHtml(bool dark, const QString &searchEngine)
         if (!url.isValid() || (url.scheme() != "https" && url.scheme() != "http")) continue;
         const QString safeUrl = url.toString(QUrl::FullyEncoded).toHtmlEscaped();
         const QString safeTitle = link.value("title").toString().toHtmlEscaped();
-        shortcuts += QString("<a class='shortcut' href='%1'>%2</a>").arg(safeUrl, safeTitle);
+        shortcuts += QString("<a class='shortcut' href='%1'><span class='shortcut-mark'>↗</span><span>%2</span></a>").arg(safeUrl, safeTitle);
     }
-    return QString(R"(
+    QString searchEndpoint = "https://www.google.com/search";
+    if (searchEngine == "Bing") searchEndpoint = "https://www.bing.com/search";
+    else if (searchEngine == "DuckDuckGo") searchEndpoint = "https://duckduckgo.com/";
+    else if (searchEngine == "Brave Search") searchEndpoint = "https://search.brave.com/search";
+    return QString(R"HTML(
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <style>
-*{box-sizing:border-box}body{margin:0;background:%1;color:%2;font:15px 'Segoe UI',sans-serif;min-height:100vh;display:grid;place-items:center}
-main{width:min(760px,88vw);margin-top:-7vh}.mark{font-size:13px;letter-spacing:.34em;color:%3;font-weight:700}
-h1{font-size:42px;letter-spacing:-.055em;margin:15px 0 8px;font-weight:650}
-p{color:%3;margin:0 0 30px}.hint{font-size:12px;margin-top:24px}
-.links{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}.shortcut{display:inline-block;padding:12px 16px;border:1px solid %4;border-radius:12px;color:%2;text-decoration:none;background:%5}.shortcut:hover{filter:brightness(1.1)}
-</style></head><body><main><div class="mark">A R C A N E</div><h1>A quieter way to browse.</h1><p>Your space on the web starts here.</p><div class="links">%6</div><div class="hint">Search with %7 from the address bar · Ctrl + L</div></main></body></html>
-)").arg(background, foreground, muted, dark ? "#303540" : "#dfe2e8",
-       dark ? "#20232b" : "#ffffff", shortcuts).arg(searchEngine.toHtmlEscaped());
-}
+:root{color-scheme:%8}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:%1;color:%2;font:14px 'Segoe UI',sans-serif;display:grid;place-items:center;overflow:hidden}
+body:before{content:'';position:fixed;width:660px;height:660px;left:50%;top:44%;transform:translate(-50%,-50%);background:radial-gradient(circle,%9 0,transparent 68%);pointer-events:none;opacity:.8}
+main{position:relative;width:min(720px,86vw);margin-top:-3vh}.eyebrow{font-size:11px;font-weight:700;letter-spacing:.25em;text-transform:uppercase;color:%3;display:flex;align-items:center;gap:10px}.eyebrow:before{content:'';width:7px;height:7px;border-radius:50%;background:#c69af4;box-shadow:0 0 16px #c69af4}
+h1{font-size:44px;line-height:1.08;letter-spacing:-.055em;margin:20px 0 10px;font-weight:650}p{color:%3;font-size:15px;margin:0 0 34px}
+.search{height:58px;display:flex;align-items:center;padding:0 18px;border:1px solid %4;border-radius:17px;background:%5;box-shadow:0 12px 42px rgba(0,0,0,.10);gap:13px}
+.search span{font-size:19px;color:%3}.search input{border:0;outline:0;background:transparent;color:%2;flex:1;font:15px 'Segoe UI',sans-serif;min-width:0}.search input::placeholder{color:%3}.search kbd{font:11px 'Segoe UI',sans-serif;color:%3;border:1px solid %4;border-radius:6px;padding:4px 7px}
+.section{display:flex;align-items:center;justify-content:space-between;margin:36px 2px 13px}.section strong{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:%3}.section small{font-size:11px;color:%3}
+.links{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}.shortcut{min-height:56px;display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid %4;border-radius:13px;background:%5;color:%2;text-decoration:none;font-size:13px;transition:transform .18s ease,border-color .18s ease,background .18s ease}.shortcut:hover{transform:translateY(-2px);border-color:#a98acb;background:%10}.shortcut-mark{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;background:%11;color:%12;font-size:14px}
+.footer{margin-top:34px;color:%3;font-size:11px;display:flex;justify-content:space-between}.footer span{opacity:.9}
+@media(max-width:600px){h1{font-size:34px}.links{grid-template-columns:repeat(2,minmax(0,1fr))}.footer{display:none}}
+</style></head><body><main>
+<div class="eyebrow">ARCANE · YOUR BROWSER</div><h1>A little more room<br>to think.</h1><p>Your tabs, spaces and ideas — right where you left them.</p>
+<form class="search" action="%7" method="get"><span>⌕</span><input name="q" autofocus autocomplete="off" placeholder="Search the web or enter an address"><kbd>ENTER ↵</kbd></form>
+<div class="section"><strong>Quick links</strong><small>Pick up where you left off</small></div><div class="links">%6</div>
+<div class="footer"><span>Private by design. Yours by default.</span><span>Ctrl + L · Focus address bar</span></div>
+</main></body></html>
+)HTML").arg(background).arg(foreground).arg(muted).arg(border).arg(surface).arg(shortcuts)
+        .arg(searchEndpoint.toHtmlEscaped()).arg(dark ? "dark" : "light")
+        .arg(dark ? "rgba(153,113,190,.17)" : "rgba(180,145,210,.16)")
+        .arg(dark ? "#292431" : "#f8f5fb").arg(dark ? "#33283e" : "#f0e9f7")
+        .arg(dark ? "#d7b8f4" : "#765391");
 }
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
     resize(1440, 900);
-    setMinimumSize(900, 600);
+    setMinimumSize(980, 640);
+    setWindowIcon(QIcon(":/assets/arcane.png"));
     QSettings appearanceSettings;
     m_themeMode = appearanceSettings.value("appearance/mode", "Dark").toString();
     m_darkTheme = m_themeMode == "System"
@@ -255,14 +276,16 @@ void MainWindow::buildInterface()
 
     m_sidebar = new QWidget(m_central);
     m_sidebar->setObjectName("sidebar");
-    m_sidebar->setMinimumWidth(224);
-    m_sidebar->setMaximumWidth(224);
+    m_sidebar->setMinimumWidth(252);
+    m_sidebar->setMaximumWidth(252);
     auto *side = new QVBoxLayout(m_sidebar);
     side->setContentsMargins(16, 20, 12, 16);
     side->setSpacing(10);
 
-    auto *brand = new QPushButton("◈   ARCANE", m_sidebar);
+    auto *brand = new QPushButton("ARCANE", m_sidebar);
     brand->setObjectName("brand");
+    brand->setIcon(QIcon(":/assets/arcane.png"));
+    brand->setIconSize(QSize(30, 30));
     brand->setCursor(Qt::PointingHandCursor);
     side->addWidget(brand);
 
@@ -289,6 +312,54 @@ void MainWindow::buildInterface()
     addWorkspace->setObjectName("navItem");
     side->addWidget(addWorkspace);
     connect(addWorkspace, &QPushButton::clicked, this, &MainWindow::manageWorkspaces);
+
+    auto *tabsLabel = new QLabel("TABS", m_sidebar);
+    tabsLabel->setObjectName("sectionLabel");
+    side->addWidget(tabsLabel);
+    m_sidebarTabList = new QListWidget(m_sidebar);
+    m_sidebarTabList->setObjectName("sidebarTabs");
+    m_sidebarTabList->setFrameShape(QFrame::NoFrame);
+    m_sidebarTabList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_sidebarTabList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    m_sidebarTabList->setContextMenuPolicy(Qt::CustomContextMenu);
+    side->addWidget(m_sidebarTabList, 1);
+    connect(m_sidebarTabList, &QListWidget::currentRowChanged, this, [this](int row) {
+        if (!m_sidebarTabList || row < 0) return;
+        const auto *item = m_sidebarTabList->item(row);
+        if (item) m_tabs->setCurrentIndex(item->data(Qt::UserRole).toInt());
+    });
+    connect(m_sidebarTabList, &QListWidget::customContextMenuRequested, this, [this](const QPoint &position) {
+        auto *item = m_sidebarTabList->itemAt(position);
+        if (!item) return;
+        const int index = item->data(Qt::UserRole).toInt();
+        QWidget *page = m_tabs->widget(index);
+        if (!page) return;
+        m_tabs->setCurrentIndex(index);
+        QMenu menu(this);
+        QAction *pin = menu.addAction(page->property("pinned").toBool() ? "Unpin tab" : "Pin tab");
+        QAction *duplicate = menu.addAction("Duplicate tab");
+        menu.addSeparator();
+        QAction *close = menu.addAction("Close tab");
+        QAction *chosen = menu.exec(m_sidebarTabList->mapToGlobal(position));
+        if (chosen == pin) {
+            page->setProperty("pinned", !page->property("pinned").toBool());
+            syncSidebarTabs();
+        } else if (chosen == duplicate) {
+            const auto views = page->findChildren<QWebEngineView *>();
+            if (!views.isEmpty()) addTab(views.first()->url(), page->property("privateMode").toBool());
+        } else if (chosen == close) {
+            const auto views = page->findChildren<QWebEngineView *>();
+            if (!views.isEmpty() && !page->property("privateMode").toBool()) {
+                m_closedTabs.prepend(qMakePair(views.first()->url(), m_tabs->tabText(index)));
+                if (m_closedTabs.size() > 10) m_closedTabs.removeLast();
+            }
+            m_tabs->removeTab(index);
+            page->deleteLater();
+            cleanupPrivateSession();
+            if (m_tabs->count() == 0) addTab();
+            syncSidebarTabs();
+        }
+    });
 
     auto *home = new QPushButton("⌂   Home", m_sidebar);
     auto *notes = new QPushButton("▤   Notes", m_sidebar);
@@ -462,8 +533,9 @@ void MainWindow::buildInterface()
         cleanupPrivateSession();
         if (m_tabs->count() == 0) addTab();
     });
-    connect(m_tabs, &QTabWidget::currentChanged, this, [this] { updateAddressBar(); applyMemoryPolicy(); });
-    connect(m_workspaceSelector, &QComboBox::currentTextChanged, this, &MainWindow::switchWorkspace);
+    m_tabs->tabBar()->hide();
+    connect(m_tabs, &QTabWidget::currentChanged, this, [this] { updateAddressBar(); applyMemoryPolicy(); syncSidebarTabs(); });
+    connect(m_workspaceSelector, &QComboBox::currentTextChanged, this, [this](const QString &name) { switchWorkspace(name); syncSidebarTabs(); });
     contentLayout->addWidget(m_tabs, 1);
 
     root->addWidget(m_sidebar);
@@ -919,6 +991,7 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
             const QString prefix = (view->parentWidget()->property("pinned").toBool() ? "◆ " : "") +
                 (isPrivate ? QString("◉ ") : QString());
             m_tabs->setTabText(index, prefix + tabTitle);
+            syncSidebarTabs();
         }
     });
     connect(view, &QWebEngineView::urlChanged, this, [this, view](const QUrl &url) {
@@ -933,6 +1006,7 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
     const int index = m_tabs->addTab(page, privateMode ? "◉ Private" : "New tab");
     m_tabs->tabBar()->setTabVisible(index, true);
     m_tabs->setCurrentIndex(index);
+    syncSidebarTabs();
     if (url.scheme() == "arcane") {
         view->setHtml(newTabHtml(m_darkTheme, m_searchEngine), QUrl("arcane://newtab"));
     } else {
@@ -986,31 +1060,81 @@ void MainWindow::updateAddressBar()
 void MainWindow::setTheme(bool dark)
 {
     m_darkTheme = dark;
-    const QString bg = dark ? "#17191f" : "#f4f5f7";
-    const QString panel = dark ? "#20232b" : "#ffffff";
-    const QString text = dark ? "#e8eaf0" : "#20232a";
-    const QString muted = dark ? "#9ba1ad" : "#737987";
-    const QString hover = dark ? "#2b303a" : "#e9ebef";
-    const QString border = dark ? "#303540" : "#dfe2e8";
+    const QString window = dark ? "#17151d" : "#f6f4f8";
+    const QString sidebar = dark ? "#1d1a24" : "#efecf3";
+    const QString surface = dark ? "#25212d" : "#ffffff";
+    const QString raised = dark ? "#2b2634" : "#faf9fc";
+    const QString text = dark ? "#f4f0f7" : "#292532";
+    const QString muted = dark ? "#a49bad" : "#777181";
+    const QString hover = dark ? "#302b3a" : "#e6e1ec";
+    const QString selected = dark ? "#393144" : "#e4dced";
+    const QString border = dark ? "#383241" : "#dfd9e6";
+    const QString accent = dark ? "#d1b2f1" : "#79539a";
     qApp->setStyleSheet(QString(R"(
-QMainWindow,QWidget{background:%1;color:%3;font-family:'Segoe UI';font-size:13px}
-#sidebar{background:%2;border-right:1px solid %7}
-QPushButton,QToolButton{border:0;border-radius:8px;padding:8px 10px;text-align:left}
-QPushButton:hover,QToolButton:hover{background:%5}
-#brand{font-size:16px;font-weight:700;letter-spacing:2px;padding:10px 8px}
-#sideAction{background:%5;font-weight:600}
-#sectionLabel{color:%4;font-size:10px;letter-spacing:1.5px;padding:12px 8px 4px}
-#navItem{color:%4}
-#chromeButton{background:transparent;font-size:17px;padding:0}\n#splitDivider{background:%7;border:0}
-#addressBar{background:%2;border:1px solid %7;border-radius:10px;padding:8px 14px;color:%3;selection-background-color:#777}
+QMainWindow,QWidget{background:%1;color:%5;font-family:'Segoe UI';font-size:13px}
+#sidebar{background:%2;border-right:1px solid %9}
+#brand{font-size:15px;font-weight:750;letter-spacing:2px;padding:7px 5px 12px;text-align:left;background:transparent;color:%5}
+#brand:hover{background:transparent}
+#sideAction{background:%7;border:1px solid %9;border-radius:12px;font-weight:600;padding:11px 13px;color:%5}
+#sideAction:hover{background:%8;border-color:%10}
+#sectionLabel{color:%4;font-size:10px;font-weight:750;letter-spacing:1.8px;padding:16px 9px 6px}
+#navItem{color:%4;border-radius:9px;padding:9px 11px;text-align:left;background:transparent;font-weight:500}
+#navItem:hover{background:%7;color:%5}
+#sidebarTabs{background:transparent;border:0;outline:0;padding:3px 0}
+#sidebarTabs::item{color:%4;border:0;border-radius:9px;padding:10px 11px;margin:2px 0;min-height:20px}
+#sidebarTabs::item:hover{background:%7;color:%5}
+#sidebarTabs::item:selected{background:%8;color:%5;font-weight:650}
+QPushButton,QToolButton{border:0;border-radius:9px;padding:8px 10px}
+QPushButton:hover,QToolButton:hover{background:%7}
+QToolButton#chromeButton{background:transparent;color:%4;font-size:17px;padding:0}
+QToolButton#chromeButton:hover{background:%7;color:%5}
+#addressBar{background:%3;border:1px solid %9;border-radius:13px;padding:10px 16px;color:%5;selection-background-color:%8}
+#addressBar:focus{border:1px solid %10;background:%11}
+QComboBox{background:%3;border:1px solid %9;border-radius:10px;padding:9px 12px;color:%5}
+QComboBox:hover{border-color:%10}
+QComboBox QAbstractItemView{background:%3;border:1px solid %9;selection-background-color:%8;color:%5;padding:5px}
 QTabWidget::pane{border:0;background:%1}
-QTabBar::tab{background:transparent;color:%4;padding:10px 16px;border-radius:8px;margin:2px}
-QTabBar::tab:selected{background:%2;color:%3}
-QTabBar::tab:hover{background:%5}
-QStatusBar{background:%2;color:%4}
-)").arg(bg,panel,text,muted,hover,hover,border));
+QMenu{background:%3;border:1px solid %9;border-radius:10px;padding:6px;color:%5}
+QMenu::item{padding:8px 28px 8px 12px;border-radius:6px}
+QMenu::item:selected{background:%7}
+QLineEdit,QTextEdit,QListWidget,QListView{selection-background-color:%8}
+QScrollBar:vertical{background:transparent;width:8px;margin:3px}
+QScrollBar::handle:vertical{background:%9;border-radius:4px;min-height:28px}
+QScrollBar::handle:vertical:hover{background:%4}
+QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0}
+QStatusBar{background:%2;color:%4;border-top:1px solid %9}
+QMessageBox,QDialog{background:%1}
+#splitDivider{background:%9;border:0}
+)").arg(window).arg(sidebar).arg(surface).arg(muted).arg(text).arg(accent).arg(hover).arg(selected).arg(border).arg(accent).arg(raised));
 }
 
+
+void MainWindow::syncSidebarTabs()
+{
+    if (!m_sidebarTabList || !m_tabs) return;
+    const QSignalBlocker blocker(m_sidebarTabList);
+    m_sidebarTabList->clear();
+    int selectedRow = -1;
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        QWidget *page = m_tabs->widget(i);
+        if (!page || !m_tabs->isTabVisible(i)) continue;
+        const auto views = page->findChildren<QWebEngineView *>();
+        const bool pinned = page->property("pinned").toBool();
+        const bool privateMode = page->property("privateMode").toBool();
+        QString title = page->property("tabTitle").toString();
+        if (title.isEmpty() && !views.isEmpty()) title = views.first()->title();
+        if (title.isEmpty()) title = privateMode ? "Private tab" : "New tab";
+        if (pinned) title = "◆  " + title;
+        if (privateMode) title = "◉  " + title;
+        auto *item = new QListWidgetItem(title, m_sidebarTabList);
+        item->setData(Qt::UserRole, i);
+        if (!views.isEmpty() && !views.first()->icon().isNull()) item->setIcon(views.first()->icon());
+        else item->setIcon(QIcon(":/assets/arcane.png"));
+        item->setToolTip(views.isEmpty() ? title : views.first()->url().toDisplayString());
+        if (i == m_tabs->currentIndex()) selectedRow = m_sidebarTabList->count() - 1;
+    }
+    if (selectedRow >= 0) m_sidebarTabList->setCurrentRow(selectedRow);
+}
 
 void MainWindow::recordHistory(const QUrl &url, const QString &title, bool privateMode)
 {
