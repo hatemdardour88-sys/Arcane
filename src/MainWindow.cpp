@@ -5,6 +5,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
+#include <QtMath>
 #include <QSignalBlocker>
 #include <QApplication>
 #include <QPalette>
