@@ -43,6 +43,7 @@ if(BUILD_TESTING)
         src/ThemeManager.h
         src/ThemeManager.cpp
     )
+    target_include_directories(arcane_theme_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_link_libraries(arcane_theme_tests PRIVATE Qt6::Widgets)
     add_test(NAME arcane_theme_regression COMMAND arcane_theme_tests)
 endif()
