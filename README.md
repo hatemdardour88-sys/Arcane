@@ -14,7 +14,7 @@ MONTRA is an iOS-first personal finance app built with Flutter and designed arou
 - Weekly spending chart calculated from actual transactions.
 - Recurring income and expenses with automatic catch-up when the app opens.
 - JSON backup export and restore.
-- Dark and light appearance, with TND as the default display currency.
+- Dark and light appearance, with TND as the default display currency. Changing this setting changes the displayed currency label only; no foreign-exchange conversion is performed.
 - No account registration, bank connection, analytics service or cloud synchronization.
 
 ## Current implementation status
@@ -25,7 +25,7 @@ This is active development, not a release build. The next verification step is t
 
 ## Data and privacy
 
-MONTRA stores records locally in the app's private preferences store. It does not send transaction data to a server. JSON backup files contain readable financial information and are **not encrypted**; store them somewhere private. Restoring a backup replaces the current local dataset.
+MONTRA stores records locally in the app's private preferences store and does not send transaction data to a server. MONTRA does not add a separate encryption layer to local records. JSON backup files contain readable financial information and are **not encrypted**; store them somewhere private and protect the device with a passcode. Restoring a backup replaces the current local dataset.
 
 The app does not connect to banks, fetch balances automatically or provide financial advice. All records are entered or reviewed by the user.
 
