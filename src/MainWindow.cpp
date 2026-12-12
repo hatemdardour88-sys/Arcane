@@ -30,6 +30,7 @@
 #include <QStackedWidget>
 #include <QSplitter>
 #include <QTextEdit>
+#include <QKeyEvent>
 #include <QTextCursor>
 #include <QTextList>
 #include <QTextBlockFormat>
@@ -732,8 +733,14 @@ void MainWindow::buildInterface()
     m_contentStack->addWidget(m_tabs);
     m_notesPage = new QWidget(m_contentStack);
     m_contentStack->addWidget(m_notesPage);
+    m_settingsPage = new QWidget(m_contentStack);
+    m_contentStack->addWidget(m_settingsPage);
+    m_tutorialPage = new QWidget(m_contentStack);
+    m_contentStack->addWidget(m_tutorialPage);
     contentLayout->addWidget(m_contentStack, 1);
     buildNotesWorkspace(m_notesPage);
+    buildSettingsWorkspace(m_settingsPage);
+    buildTutorialWorkspace(m_tutorialPage);
 
     bodyLayout->addWidget(m_sidebar);
     bodyLayout->addWidget(content, 1);
@@ -2178,24 +2185,34 @@ void MainWindow::showFirstRunTutorial(bool force)
 {
     QSettings settings;
     if (!force && settings.value("onboarding/completed", false).toBool()) return;
+    m_tutorialIndex = 0;
+    if (m_contentStack && m_tutorialPage) m_contentStack->setCurrentWidget(m_tutorialPage);
     const QStringList pages = {
-        "Welcome to ARCANE. This short tour introduces the browser's main controls.",
-        "Tabs and Split View: use Ctrl+T for a tab, Ctrl+Shift+N for a private tab, and Ctrl+Shift+S to split the current tab.",
-        "Notes and bookmarks: save notes locally, bookmark pages, and reopen them from the sidebar.",
-        "Privacy: private tabs use a separate temporary profile. Website access to sensitive capabilities requires your approval.",
-        "Import bookmarks and browsing history from supported Chrome, Edge, Brave, Opera, and Firefox profiles. Passwords, cookies, and active sessions are deliberately not copied."
+        "Welcome to ARCANE. Your browser is organised around workspaces, vertical tabs and a focused browsing area.",
+        "Tabs and Split View. Use Ctrl+T for a tab, Ctrl+Shift+N for a private tab, and Ctrl+Shift+S to split the current tab.",
+        "Notes and bookmarks. Notes live inside ARCANE, save automatically on this device and are separated by workspace.",
+        "Privacy. Private tabs use a temporary profile and are excluded from saved history. Website permissions are requested when needed.",
+        "Bring your browser with you. Import bookmarks and browsing history from supported browsers. Passwords, cookies and active sessions are intentionally not copied."
     };
-    for (int i = 0; i < pages.size(); ++i) {
-        QMessageBox box(this);
-        box.setWindowTitle("ARCANE · First-run tour");
-        box.setText(pages[i]);
-        auto *advance = box.addButton(i == pages.size() - 1 ? "Finish" : "Next", QMessageBox::AcceptRole);
-        auto *cancel = i == pages.size() - 1 ? nullptr : box.addButton("Cancel", QMessageBox::RejectRole);
-        box.exec();
-        if (cancel && box.clickedButton() == cancel) return;
-        Q_UNUSED(advance);
-    }
-    settings.setValue("onboarding/completed", true);
+    auto update = [this,pages] {
+        const int i=qBound(0,m_tutorialIndex,pages.size()-1);
+        m_tutorialHeading->setText(QStringList{"Welcome to ARCANE","Tabs & Split View","Notes & bookmarks","Privacy controls","Import your data"}.value(i));
+        m_tutorialBody->setText(pages.value(i));
+        m_tutorialProgress->setText(QString("%1 / %2").arg(i+1,2,10,QChar('0')).arg(pages.size(),2,10,QChar('0')));
+        m_tutorialPage->findChild<QPushButton*>("tutorialBack")->setEnabled(i>0);
+        m_tutorialPage->findChild<QPushButton*>("tutorialNext")->setText(i==pages.size()-1?"Finish":"Continue");
+    };
+    update();
+    auto *next=m_tutorialPage->findChild<QPushButton*>("tutorialNext");
+    auto *back=m_tutorialPage->findChild<QPushButton*>("tutorialBack");
+    auto *skip=m_tutorialPage->findChild<QPushButton*>("tutorialSkip");
+    disconnect(next,nullptr,this,nullptr);disconnect(back,nullptr,this,nullptr);disconnect(skip,nullptr,this,nullptr);
+    connect(next,&QPushButton::clicked,this,[this,update,pages]{
+        if(m_tutorialIndex<pages.size()-1){++m_tutorialIndex;update();return;}
+        QSettings().setValue("onboarding/completed",true);m_contentStack->setCurrentWidget(m_tabs);
+    });
+    connect(back,&QPushButton::clicked,this,[this,update]{m_tutorialIndex=qMax(0,m_tutorialIndex-1);update();});
+    connect(skip,&QPushButton::clicked,this,[this]{QSettings().setValue("onboarding/completed",true);m_contentStack->setCurrentWidget(m_tabs);});
 }
 
 
@@ -2365,9 +2382,63 @@ void MainWindow::customizeHomePage()
 }
 
 
+void MainWindow::buildTutorialWorkspace(QWidget *parent)
+{
+    auto *root=new QVBoxLayout(parent);root->setContentsMargins(60,45,60,35);
+    auto *card=new QFrame(parent);card->setObjectName("tutorialCard");card->setMaximumWidth(760);
+    auto *layout=new QVBoxLayout(card);layout->setContentsMargins(38,34,38,30);
+    auto *eyebrow=new QLabel("ARCANE · QUICK TOUR",card);eyebrow->setObjectName("sectionLabel");
+    m_tutorialProgress=new QLabel("01 / 05",card);m_tutorialProgress->setStyleSheet("background:transparent;color:#9993a3;font-size:11px;font-weight:700;");
+    m_tutorialHeading=new QLabel("Welcome to ARCANE",card);m_tutorialHeading->setWordWrap(true);m_tutorialHeading->setStyleSheet("background:transparent;font-size:28px;font-weight:750;");
+    m_tutorialBody=new QLabel(card);m_tutorialBody->setWordWrap(true);m_tutorialBody->setMinimumHeight(130);m_tutorialBody->setAlignment(Qt::AlignTop|Qt::AlignLeft);m_tutorialBody->setStyleSheet("background:transparent;font-size:16px;");
+    auto *buttons=new QHBoxLayout;auto *skip=new QPushButton("Skip tour",card);skip->setObjectName("tutorialSkip");
+    auto *back=new QPushButton("Back",card);back->setObjectName("tutorialBack");auto *next=new QPushButton("Continue",card);next->setObjectName("tutorialNext");next->setDefault(true);
+    buttons->addWidget(skip);buttons->addStretch();buttons->addWidget(back);buttons->addWidget(next);
+    layout->addWidget(eyebrow);layout->addWidget(m_tutorialProgress);layout->addSpacing(18);layout->addWidget(m_tutorialHeading);layout->addSpacing(10);layout->addWidget(m_tutorialBody,1);layout->addStretch();layout->addLayout(buttons);
+    root->addWidget(card,0,Qt::AlignHCenter|Qt::AlignVCenter);root->addStretch();
+}
+
+void MainWindow::buildSettingsWorkspace(QWidget *parent)
+{
+    auto *root=new QVBoxLayout(parent);root->setContentsMargins(38,28,38,28);root->setSpacing(16);
+    auto *top=new QHBoxLayout;auto *titles=new QVBoxLayout;
+    auto *heading=new QLabel("Settings",parent);heading->setStyleSheet("font-size:26px;font-weight:750;background:transparent;");
+    auto *sub=new QLabel("Personalise ARCANE. Theme changes are saved per workspace.",parent);sub->setStyleSheet("color:#9993a3;background:transparent;");
+    titles->addWidget(heading);titles->addWidget(sub);top->addLayout(titles);top->addStretch();
+    auto *back=new QPushButton("←  Back to browser",parent);back->setObjectName("navItem");top->addWidget(back);
+    connect(back,&QPushButton::clicked,this,[this]{m_contentStack->setCurrentWidget(m_tabs);});root->addLayout(top);
+    auto *content=new QWidget(parent);auto *form=new QFormLayout(content);form->setVerticalSpacing(16);form->setHorizontalSpacing(20);
+    auto *search=new QComboBox(content);search->addItems({"Google","Bing","DuckDuckGo","Brave Search"});search->setCurrentText(m_searchEngine);
+    auto *preset=new QComboBox(content);for(const auto &t:ThemeManager::presets())preset->addItem(t.name,t.id);
+    auto *appearance=new QComboBox(content);appearance->addItems({"Dark","Light","System"});
+    auto *name=new QLineEdit(content);auto *angle=new QSlider(Qt::Horizontal,content);angle->setRange(0,360);
+    auto *grain=new QSlider(Qt::Horizontal,content);grain->setRange(0,12);auto *glass=new QSlider(Qt::Horizontal,content);glass->setRange(0,60);
+    auto *preview=new QLabel("ARCANE · Your tabs, spaces and ideas.",content);preview->setMinimumHeight(100);preview->setAlignment(Qt::AlignCenter);preview->setWordWrap(true);
+    preview->setStyleSheet("border-radius:16px;padding:20px;font-size:18px;font-weight:700;");
+    auto *files=new QHBoxLayout;auto *import=new QPushButton("Import theme…",content);auto *export=new QPushButton("Export theme…",content);files->addWidget(import);files->addWidget(export);files->addStretch();
+    auto *apply=new QPushButton("Save theme for this workspace",content);apply->setObjectName("sideAction");
+    form->addRow("Search engine",search);form->addRow("Theme preset",preset);form->addRow("Appearance",appearance);form->addRow("Theme name",name);form->addRow("Gradient direction",angle);form->addRow("Grain texture",grain);form->addRow("Glass intensity",glass);
+    root->addWidget(content,0);root->addWidget(preview);root->addLayout(files);root->addWidget(apply,0,Qt::AlignLeft);root->addStretch();
+    ThemeDefinition draft=ThemeManager::load(m_currentWorkspace);
+    auto load=[&](const ThemeDefinition &t){draft=t;name->setText(t.name);appearance->setCurrentText(t.appearance);angle->setValue(t.gradientAngle);grain->setValue(t.grain);glass->setValue(t.glass);const int i=preset->findData(t.id);preset->setCurrentIndex(i>=0?i:preset->count()-1);};
+    auto previewUpdate=[&]{draft.name=name->text().trimmed().isEmpty()?"Custom":name->text().trimmed();draft.appearance=appearance->currentText();draft.gradientAngle=angle->value();draft.grain=grain->value();draft.glass=glass->value();const bool dark=draft.appearance=="System"?(QApplication::palette().color(QPalette::Window).lightness()<128):draft.appearance=="Dark";const auto p=ThemeManager::palette(draft,dark);preview->setStyleSheet("background:"+ThemeManager::gradientStyle(draft,dark)+";color:"+p.text+";border:1px solid "+p.border+";border-radius:16px;padding:20px;font-size:18px;font-weight:700;");};
+    load(draft);previewUpdate();
+    connect(search,&QComboBox::currentTextChanged,this,[this](const QString &v){m_searchEngine=v;QSettings().setValue("browser/searchEngine",v);if(m_address)m_address->setPlaceholderText(QString("Search %1 or enter an address").arg(v));});
+    connect(preset,qOverload<int>(&QComboBox::currentIndexChanged),this,[&,preset](int i){if(i<0)return;for(const auto &t:ThemeManager::presets())if(t.id==preset->itemData(i).toString()){load(t);previewUpdate();break;}});
+    connect(appearance,&QComboBox::currentTextChanged,this,[&]{previewUpdate();});
+    connect(name,&QLineEdit::textChanged,this,[&]{draft.id="custom";previewUpdate();});
+    connect(angle,&QSlider::valueChanged,this,[&]{draft.id="custom";previewUpdate();});
+    connect(grain,&QSlider::valueChanged,this,[&]{draft.id="custom";previewUpdate();});
+    connect(glass,&QSlider::valueChanged,this,[&]{draft.id="custom";previewUpdate();});
+    connect(apply,&QPushButton::clicked,this,[&,apply]{draft.name=name->text().trimmed().isEmpty()?"Custom":name->text().trimmed();ThemeManager::save(m_currentWorkspace,draft);setThemeMode(draft.appearance);statusBar()->showMessage("Theme saved for "+m_currentWorkspace,2500);});
+    connect(import,&QPushButton::clicked,this,[&,parent]{const QString path=QFileDialog::getOpenFileName(parent,"Import ARCANE theme",QString(),"ARCANE theme (*.json)");if(path.isEmpty())return;QFile f(path);if(!f.open(QIODevice::ReadOnly))return;const auto doc=QJsonDocument::fromJson(f.readAll());ThemeDefinition t;QString error;if(!doc.isObject()||!ThemeManager::fromJson(doc.object(),&t,&error)){QMessageBox::warning(parent,"Invalid theme",error);return;}load(t);previewUpdate();});
+    connect(export,&QPushButton::clicked,this,[&,parent]{draft.name=name->text().trimmed().isEmpty()?"Custom":name->text().trimmed();const QString path=QFileDialog::getSaveFileName(parent,"Export ARCANE theme",draft.name+".json","ARCANE theme (*.json)");if(path.isEmpty())return;QFile f(path);if(f.open(QIODevice::WriteOnly|QIODevice::Truncate))f.write(QJsonDocument(ThemeManager::toJson(draft)).toJson(QJsonDocument::Indented));});
+}
+
 void MainWindow::manageBrowserSettings()
 {
-    QSettings settings;
+    if(m_contentStack&&m_settingsPage)m_contentStack->setCurrentWidget(m_settingsPage);
+}    QSettings settings;
     ThemeDefinition original = ThemeManager::load(m_currentWorkspace);
     ThemeDefinition draft = original;
 
