@@ -7,6 +7,7 @@
 #include <QTimer>
 #include <QPointer>
 #include <QWebEngineDownloadRequest>
+#include "ThemeManager.h"
 
 class QLineEdit;
 class QComboBox;
