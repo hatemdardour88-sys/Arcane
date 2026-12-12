@@ -661,9 +661,12 @@ class TransactionTile extends StatelessWidget {
       direction: DismissDirection.endToStart,
       background: Container(alignment: Alignment.centerRight, padding: const EdgeInsets.only(right: 22), decoration: BoxDecoration(color: const Color(0xFFB75D52), borderRadius: BorderRadius.circular(16)), child: const Icon(Icons.delete_outline_rounded, color: Colors.white)),
       onDismissed: (_) => store.deleteTransaction(transaction.id),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 5),
-        child: Row(children: [
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => showEditTransaction(context, store, transaction),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 5),
+          child: Row(children: [
           Container(width: 43, height: 43, decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(14)), child: Icon(icon, size: 20, color: theme.colorScheme.onSurfaceVariant)),
           const SizedBox(width: 12),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -673,7 +676,8 @@ class TransactionTile extends StatelessWidget {
           ])),
           const SizedBox(width: 8),
           Text((income ? '+' : '−') + money(store, transaction.amount), style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w800, color: tint)),
-        ]),
+          ]),
+        ),
       ),
     );
   }
@@ -756,6 +760,74 @@ Future<void> showAddTransaction(BuildContext context, MontraStore store) async {
       ])),
     )),
   );
+}
+
+Future<void> showEditTransaction(BuildContext context, MontraStore store, MontraTransaction transaction) async {
+  final titleController = TextEditingController(text: transaction.title);
+  final amountController = TextEditingController(text: transaction.amount.toString());
+  var type = transaction.type;
+  var category = transaction.category;
+  var accountId = transaction.accountId;
+  const categories = ['Food', 'Bills', 'Transport', 'Shopping', 'Health', 'Income', 'Other'];
+  await showModalBottomSheet<void>(
+    context: context, isScrollControlled: true, showDragHandle: true,
+    builder: (sheetContext) => StatefulBuilder(builder: (context, setSheetState) => Padding(
+      padding: EdgeInsets.fromLTRB(22, 8, 22, MediaQuery.of(context).viewInsets.bottom + 24),
+      child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Text('Edit transaction', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 18),
+        SegmentedButton<TransactionType>(
+          segments: const [
+            ButtonSegment(value: TransactionType.expense, label: Text('Expense'), icon: Icon(Icons.north_east_rounded)),
+            ButtonSegment(value: TransactionType.income, label: Text('Income'), icon: Icon(Icons.south_west_rounded)),
+          ],
+          selected: {type},
+          onSelectionChanged: (value) => setSheetState(() {
+            type = value.first;
+            if (type == TransactionType.income) category = 'Income';
+            else if (category == 'Income') category = 'Food';
+          }),
+        ),
+        const SizedBox(height: 14),
+        TextField(controller: titleController, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Description')),
+        const SizedBox(height: 12),
+        TextField(controller: amountController, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: 'Amount (${store.currency})')),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          value: category, decoration: const InputDecoration(labelText: 'Category'),
+          items: categories.map((item) => DropdownMenuItem(value: item, child: Text(item))).toList(),
+          onChanged: type == TransactionType.income ? null : (value) { if (value != null) setSheetState(() => category = value); },
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          value: accountId, decoration: const InputDecoration(labelText: 'Account'),
+          items: store.activeAccounts.map((account) => DropdownMenuItem(value: account.id, child: Text(account.name))).toList(),
+          onChanged: (value) { if (value != null) setSheetState(() => accountId = value); },
+        ),
+        const SizedBox(height: 20),
+        SizedBox(width: double.infinity, child: FilledButton(
+          onPressed: () async {
+            final amount = double.tryParse(amountController.text.trim().replaceAll(',', '.'));
+            final title = titleController.text.trim();
+            if (title.isEmpty || amount == null || !amount.isFinite || amount <= 0) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter a description and a valid amount.')));
+              return;
+            }
+            await store.updateTransaction(MontraTransaction(
+              id: transaction.id, title: title, amount: amount,
+              category: type == TransactionType.income ? 'Income' : category,
+              date: transaction.date, type: type, accountId: accountId,
+              recurringId: transaction.recurringId,
+            ));
+            if (context.mounted) Navigator.pop(context);
+          },
+          child: const Padding(padding: EdgeInsets.all(13), child: Text('Save changes')),
+        )),
+      ])),
+    )),
+  );
+  titleController.dispose();
+  amountController.dispose();
 }
 
 Future<void> showSettings(BuildContext context, MontraStore store) async {
