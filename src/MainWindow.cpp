@@ -2466,7 +2466,7 @@ void MainWindow::buildSettingsWorkspace(QWidget *parent)
     auto *grain=new QSlider(Qt::Horizontal,content);grain->setObjectName("settingsGrain");grain->setRange(0,12);auto *glass=new QSlider(Qt::Horizontal,content);glass->setObjectName("settingsGlass");glass->setRange(0,60);
     auto *preview=new QLabel("ARCANE · Your tabs, spaces and ideas.",content);preview->setObjectName("settingsPreview");preview->setMinimumHeight(100);preview->setAlignment(Qt::AlignCenter);preview->setWordWrap(true);
     preview->setStyleSheet("border-radius:16px;padding:20px;font-size:18px;font-weight:700;");
-    auto *files=new QHBoxLayout;auto *import=new QPushButton("Import theme…",content);auto *export=new QPushButton("Export theme…",content);files->addWidget(import);files->addWidget(export);files->addStretch();
+    auto *files=new QHBoxLayout;auto *import=new QPushButton("Import theme…",content);auto *exportButton=new QPushButton("Export theme…",content);files->addWidget(import);files->addWidget(exportButton);files->addStretch();
     auto *apply=new QPushButton("Save theme for this workspace",content);apply->setObjectName("sideAction");
     form->addRow("Search engine",search);form->addRow("Theme preset",preset);form->addRow("Appearance",appearance);form->addRow("Theme name",name);form->addRow("Gradient colours",colorRow);form->addRow("Gradient direction",angle);form->addRow("Grain texture",grain);form->addRow("Glass intensity",glass);
     root->addWidget(content,0);root->addWidget(preview);root->addLayout(files);root->addWidget(apply,0,Qt::AlignLeft);root->addStretch();
@@ -2519,7 +2519,7 @@ void MainWindow::buildSettingsWorkspace(QWidget *parent)
         if(!doc.isObject()||!ThemeManager::fromJson(doc.object(),&theme,&error)){QMessageBox::warning(parent,"Invalid theme",error);return;}
         load(theme);previewUpdate();
     });
-    connect(export,&QPushButton::clicked,this,[draft,name,parent]{
+    connect(exportButton,&QPushButton::clicked,this,[draft,name,parent]{
         draft->name=name->text().trimmed().isEmpty()?"Custom":name->text().trimmed();
         const QString path=QFileDialog::getSaveFileName(parent,"Export ARCANE theme",draft->name+".json","ARCANE theme (*.json)");
         if(path.isEmpty())return;QFile f(path);if(f.open(QIODevice::WriteOnly|QIODevice::Truncate))
