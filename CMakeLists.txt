@@ -13,6 +13,8 @@ qt_add_executable(arcane
     src/main.cpp
     src/MainWindow.h
     src/MainWindow.cpp
+    src/ThemeManager.h
+    src/ThemeManager.cpp
 )
 
 target_link_libraries(arcane PRIVATE
