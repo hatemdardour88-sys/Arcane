@@ -30,6 +30,7 @@
 #include <QStackedWidget>
 #include <QSplitter>
 #include <QTextEdit>
+#include <QTextBlock>
 #include <QKeyEvent>
 #include <QTextCursor>
 #include <QTextList>
@@ -338,7 +339,7 @@ private:
             !line.startsWith(QString::fromUtf8("☑ "))) return;
         QTextCursor cursor(block);
         cursor.beginEditBlock();
-        cursor.movePosition(QTextCursor::NextCharacter);
+        cursor.movePosition(QTextCursor::NextCharacter, QTextCursor::KeepAnchor);
         cursor.insertText(line.startsWith(QString::fromUtf8("☐ "))
             ? QString::fromUtf8("☑") : QString::fromUtf8("☐"));
         cursor.endEditBlock();
