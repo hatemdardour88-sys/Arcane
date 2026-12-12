@@ -96,18 +96,20 @@ jobs:
           matches = list(Path.home().glob(".pub-cache/hosted/pub.dev/file_picker-*/android/build.gradle*"))
           if not matches:
               raise SystemExit("Could not locate file_picker Android Gradle build file")
+          changed = 0
           for path in matches:
               source = path.read_text()
               updated, count = re.subn(
-                  r"(compileSdkVersion\s+|compileSdk\s*=\s*)[0-9]+",
-                  r"\g<1>36",
+                  r"(?m)^(\\s*(?:compileSdkVersion|compileSdk)\\s*(?:=\\s*)?).+$",
+                  lambda match: match.group(1) + "36",
                   source,
               )
               if count:
                   path.write_text(updated)
+                  changed += count
                   print(f"Updated {path} to compileSdk 36")
-              else:
-                  raise SystemExit(f"Could not find a numeric compileSdk declaration in {path}")
+          if not changed:
+              raise SystemExit("No file_picker compileSdk declaration was found")
           PY
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
