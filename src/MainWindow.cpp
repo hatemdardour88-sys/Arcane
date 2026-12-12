@@ -66,6 +66,9 @@
 #include <QDateTime>
 #include <QCloseEvent>
 #include <QFormLayout>
+#include <QGridLayout>
+#include <QFont>
+#include <QStyle>
 #include <QFileDialog>
 #include <functional>
 #include <memory>
@@ -269,12 +272,41 @@ QIcon makeSidebarIcon(const QString &name)
         p.drawLine(16, 4, 20, 5); p.drawLine(20, 5, 19, 9);
     } else if (name == "split") {
         p.drawRoundedRect(QRectF(3, 4, 18, 16), 2, 2); p.drawLine(12, 4, 12, 20);
+    } else if (name == "page") {
+        p.drawRoundedRect(QRectF(5, 3.5, 14, 17), 2.2, 2.2);
+        p.drawLine(8, 8, 16, 8);
+        p.drawLine(8, 12, 15, 12);
+        p.drawLine(8, 16, 13, 16);
     } else if (name == "private") {
         path.moveTo(2.5, 12); path.quadTo(12, 2, 21.5, 12); path.quadTo(12, 22, 2.5, 12); p.drawPath(path);
         p.drawEllipse(QRectF(9, 9, 6, 6));
     } else if (name == "new") {
         p.drawLine(12, 4, 12, 20); p.drawLine(4, 12, 20, 12);
     }
+    return QIcon(pixmap);
+}
+
+QIcon makeFavoriteIcon(const QString &host)
+{
+    static const QStringList tones = {
+        "#526D91", "#655C88", "#3F7774", "#8A5D6A",
+        "#647D8F", "#806D55", "#536F79", "#755B7D"
+    };
+    const int tone = static_cast<int>(qHash(host.toLower()) % static_cast<uint>(tones.size()));
+    QPixmap pixmap(40, 40);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(tones.at(tone)));
+    painter.drawRoundedRect(QRectF(1, 1, 38, 38), 12, 12);
+    QFont font = painter.font();
+    font.setBold(true);
+    font.setPixelSize(17);
+    painter.setFont(font);
+    painter.setPen(QColor("#ffffff"));
+    const QString letter = host.trimmed().isEmpty() ? QString("?") : host.left(1).toUpper();
+    painter.drawText(pixmap.rect(), Qt::AlignCenter, letter);
     return QIcon(pixmap);
 }
 
@@ -485,23 +517,29 @@ void MainWindow::buildInterface()
     auto *titleLayout = new QHBoxLayout(titleBar);
     titleLayout->setContentsMargins(14, 0, 7, 0);
     titleLayout->setSpacing(8);
+    auto *titleIcon = new QLabel(titleBar);
+    titleIcon->setObjectName("windowTitleIcon");
+    titleIcon->setFixedSize(20, 20);
+    titleIcon->setPixmap(QIcon(":/assets/arcane.png").pixmap(QSize(20, 20)));
+    titleLayout->addWidget(titleIcon);
     auto *titleBrand = new QLabel("ARCANE", titleBar);
     titleBrand->setObjectName("windowTitleBrand");
-    titleBrand->setText("◈  ARCANE");
     titleLayout->addWidget(titleBrand);
     auto *dragArea = new WindowDragArea(this, titleBar);
     titleLayout->addWidget(dragArea, 1);
-    auto makeWindowButton = [titleBar](const QString &glyph, const QString &name) {
-        auto *button = new QPushButton(glyph, titleBar);
+    auto makeWindowButton = [titleBar](QStyle::StandardPixmap standardIcon, const QString &name) {
+        auto *button = new QToolButton(titleBar);
         button->setObjectName(name);
+        button->setIcon(titleBar->style()->standardIcon(standardIcon));
+        button->setIconSize(QSize(11, 11));
         button->setFixedSize(42, 30);
         button->setFocusPolicy(Qt::NoFocus);
         button->setCursor(Qt::PointingHandCursor);
         return button;
     };
-    auto *minimizeButton = makeWindowButton("—", "windowMinimize");
-    auto *maximizeButton = makeWindowButton("□", "windowMaximize");
-    auto *closeButton = makeWindowButton("×", "windowClose");
+    auto *minimizeButton = makeWindowButton(QStyle::SP_TitleBarMinButton, "windowMinimize");
+    auto *maximizeButton = makeWindowButton(QStyle::SP_TitleBarMaxButton, "windowMaximize");
+    auto *closeButton = makeWindowButton(QStyle::SP_TitleBarCloseButton, "windowClose");
     titleLayout->addWidget(minimizeButton);
     titleLayout->addWidget(maximizeButton);
     titleLayout->addWidget(closeButton);
@@ -559,6 +597,29 @@ void MainWindow::buildInterface()
     side->addWidget(addWorkspace);
     connect(addWorkspace, &QPushButton::clicked, this, &MainWindow::manageWorkspaces);
 
+    auto *favoritesHeader = new QHBoxLayout();
+    auto *favoritesLabel = new QLabel("FAVORITES", m_sidebar);
+    favoritesLabel->setObjectName("sectionLabel");
+    favoritesHeader->addWidget(favoritesLabel);
+    favoritesHeader->addStretch();
+    auto *editFavorites = new QToolButton(m_sidebar);
+    editFavorites->setObjectName("favoriteMoreButton");
+    editFavorites->setText("···");
+    editFavorites->setToolTip("Manage favorites");
+    editFavorites->setCursor(Qt::PointingHandCursor);
+    favoritesHeader->addWidget(editFavorites);
+    side->addLayout(favoritesHeader);
+    connect(editFavorites, &QToolButton::clicked, this, &MainWindow::customizeHomePage);
+
+    m_sidebarFavorites = new QWidget(m_sidebar);
+    m_sidebarFavorites->setObjectName("favoritePanel");
+    auto *favoriteGrid = new QGridLayout(m_sidebarFavorites);
+    favoriteGrid->setContentsMargins(1, 0, 1, 0);
+    favoriteGrid->setHorizontalSpacing(7);
+    favoriteGrid->setVerticalSpacing(7);
+    side->addWidget(m_sidebarFavorites);
+    syncSidebarFavorites();
+
     auto *tabsLabel = new QLabel("TABS", m_sidebar);
     tabsLabel->setObjectName("sectionLabel");
     side->addWidget(tabsLabel);
@@ -572,7 +633,12 @@ void MainWindow::buildInterface()
     connect(m_sidebarTabList, &QListWidget::currentRowChanged, this, [this](int row) {
         if (!m_sidebarTabList || row < 0) return;
         const auto *item = m_sidebarTabList->item(row);
-        if (item) m_tabs->setCurrentIndex(item->data(Qt::UserRole).toInt());
+        if (!item) return;
+        const QVariant target = item->data(Qt::UserRole);
+        if (!target.isValid()) return;
+        const int tabIndex = target.toInt();
+        if (tabIndex >= 0 && tabIndex < m_tabs->count())
+            m_tabs->setCurrentIndex(tabIndex);
     });
     connect(m_sidebarTabList, &QListWidget::customContextMenuRequested, this, [this](const QPoint &position) {
         auto *item = m_sidebarTabList->itemAt(position);
@@ -1412,29 +1478,35 @@ void MainWindow::setTheme(bool dark)
     }
 
     QString sheet = QString(R"(
-QMainWindow,QWidget{background:%1;color:%5;font-family:'Segoe UI';font-size:13px}
+QMainWindow,QWidget{background:%1;color:%5;font-family:'Segoe UI Variable','Segoe UI';font-size:13px}
 #windowTitleBar{background:%2;border-bottom:1px solid %9}
-#windowTitleBrand{background:transparent;color:%5}
-QPushButton#windowMinimize,QPushButton#windowMaximize,QPushButton#windowClose{background:transparent;color:%4;border:0;border-radius:6px;padding:0;font-size:15px}
-QPushButton#windowMinimize:hover,QPushButton#windowMaximize:hover{background:%7;color:%5}
-QPushButton#windowClose:hover{background:#d94b55;color:white}
+#windowTitleIcon{background:transparent}
+#windowTitleBrand{background:transparent;color:%5;font-size:11px;font-weight:750;letter-spacing:2px}
+QToolButton#windowMinimize,QToolButton#windowMaximize,QToolButton#windowClose{background:transparent;color:%4;border:0;border-radius:7px;padding:0}
+QToolButton#windowMinimize:hover,QToolButton#windowMaximize:hover{background:%7;color:%5}
+QToolButton#windowClose:hover{background:#d94b55;color:white}
 #sidebar{background:%2;border-right:1px solid %9}
-#brand{font-size:15px;font-weight:750;letter-spacing:2px;padding:7px 5px 12px;text-align:left;background:transparent;color:%5}
+#brand{font-size:14px;font-weight:750;letter-spacing:2px;padding:6px 5px 9px;text-align:left;background:transparent;color:%5}
 #brand:hover{background:transparent}
-#sideAction{background:%7;border:1px solid %9;border-radius:12px;font-weight:600;padding:11px 13px;color:%5}
+#sideAction{background:%7;border:1px solid %9;border-radius:11px;font-weight:650;padding:10px 12px;color:%5}
 #sideAction:hover{background:%8;border-color:%10}
-#sectionLabel{color:%4;font-size:10px;font-weight:750;letter-spacing:1.8px;padding:16px 9px 6px}
-#navItem{color:%4;border-radius:9px;padding:9px 11px;text-align:left;background:transparent;font-weight:500}
+#sectionLabel{color:%4;font-size:9px;font-weight:750;letter-spacing:1.7px;padding:12px 8px 4px}
+#favoritePanel{background:transparent}
+QToolButton#favoriteItem{background:%3;border:1px solid %9;border-radius:11px;color:%5;font-size:10px;font-weight:600;padding:6px}
+QToolButton#favoriteItem:hover{background:%7;border-color:%10}
+QToolButton#favoriteMoreButton{background:transparent;color:%4;border:0;padding:2px 6px;font-size:16px}
+QToolButton#favoriteMoreButton:hover{background:%7;color:%5}
+#navItem{color:%4;border-radius:9px;padding:8px 11px;text-align:left;background:transparent;font-weight:550}
 #navItem:hover{background:%7;color:%5}
-#sidebarTabs{background:transparent;border:0;outline:0;padding:3px 0}
-#sidebarTabs::item{color:%4;border:0;border-radius:9px;padding:10px 11px;margin:2px 0;min-height:20px}
+#sidebarTabs{background:transparent;border:0;outline:0;padding:1px 0}
+#sidebarTabs::item{color:%4;border:1px solid transparent;border-radius:9px;padding:8px 10px;margin:1px 0;min-height:22px}
 #sidebarTabs::item:hover{background:%7;color:%5}
-#sidebarTabs::item:selected{background:%8;color:%5;font-weight:650}
+#sidebarTabs::item:selected{background:%8;border-color:%9;color:%5;font-weight:650}
 QPushButton,QToolButton{border:0;border-radius:9px;padding:8px 10px}
 QPushButton:hover,QToolButton:hover{background:%7}
 QToolButton#chromeButton{background:transparent;color:%4;font-size:17px;padding:0}
 QToolButton#chromeButton:hover{background:%7;color:%5}
-#addressBar{background:%3;border:1px solid %9;border-radius:13px;padding:10px 16px;color:%5;selection-background-color:%8}
+#addressBar{background:%3;border:1px solid %9;border-radius:14px;padding:9px 15px;min-height:20px;color:%5;selection-background-color:%8}
 #addressBar:focus{border:1px solid %10;background:%11}
 QComboBox{background:%3;border:1px solid %9;border-radius:10px;padding:9px 12px;color:%5}
 QComboBox:hover{border-color:%10}
@@ -1457,30 +1529,104 @@ QMessageBox,QDialog{background:%1}
     qApp->setStyleSheet(sheet);
 }
 
+void MainWindow::syncSidebarFavorites()
+{
+    if (!m_sidebarFavorites) return;
+    auto *grid = qobject_cast<QGridLayout *>(m_sidebarFavorites->layout());
+    if (!grid) return;
+
+    while (QLayoutItem *item = grid->takeAt(0)) {
+        if (QWidget *widget = item->widget()) widget->deleteLater();
+        delete item;
+    }
+
+    const QVariantList links = QSettings().value("home/shortcuts").toList();
+    int placed = 0;
+    for (const QVariant &value : links) {
+        if (placed >= 4) break;
+        const QVariantMap link = value.toMap();
+        const QUrl url = QUrl::fromUserInput(link.value("url").toString());
+        if (!url.isValid() || (url.scheme() != "https" && url.scheme() != "http") || url.host().isEmpty())
+            continue;
+        QString title = link.value("title").toString().trimmed();
+        if (title.isEmpty()) title = url.host();
+
+        auto *button = new QToolButton(m_sidebarFavorites);
+        button->setObjectName("favoriteItem");
+        button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+        button->setIcon(makeFavoriteIcon(url.host()));
+        button->setIconSize(QSize(24, 24));
+        button->setText(title.left(13));
+        button->setToolTip(title + "\n" + url.toDisplayString());
+        button->setCursor(Qt::PointingHandCursor);
+        button->setMinimumHeight(68);
+        button->setMaximumHeight(72);
+        connect(button, &QToolButton::clicked, this, [this, url] { addTab(url); });
+        grid->addWidget(button, placed / 2, placed % 2);
+        ++placed;
+    }
+
+    if (placed == 0) {
+        auto *addFavorite = new QToolButton(m_sidebarFavorites);
+        addFavorite->setObjectName("favoriteItem");
+        addFavorite->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        addFavorite->setText("+  Add a favorite");
+        addFavorite->setMinimumHeight(38);
+        addFavorite->setCursor(Qt::PointingHandCursor);
+        connect(addFavorite, &QToolButton::clicked, this, &MainWindow::customizeHomePage);
+        grid->addWidget(addFavorite, 0, 0, 1, 2);
+    }
+}
+
 void MainWindow::syncSidebarTabs()
 {
     if (!m_sidebarTabList || !m_tabs) return;
     const QSignalBlocker blocker(m_sidebarTabList);
     m_sidebarTabList->clear();
     int selectedRow = -1;
-    for (int i = 0; i < m_tabs->count(); ++i) {
-        QWidget *page = m_tabs->widget(i);
-        if (!page || !m_tabs->isTabVisible(i)) continue;
-        const auto views = page->findChildren<QWebEngineView *>();
-        const bool pinned = page->property("pinned").toBool();
-        const bool privateMode = page->property("privateMode").toBool();
-        QString title = page->property("tabTitle").toString();
-        if (title.isEmpty() && !views.isEmpty()) title = views.first()->title();
-        if (title.isEmpty()) title = privateMode ? "Private tab" : "New tab";
-        if (pinned) title = "◆  " + title;
-        if (privateMode) title = "◉  " + title;
-        auto *item = new QListWidgetItem(title, m_sidebarTabList);
-        item->setData(Qt::UserRole, i);
-        if (!views.isEmpty() && !views.first()->icon().isNull()) item->setIcon(views.first()->icon());
-        else item->setIcon(QIcon(":/assets/arcane.png"));
-        item->setToolTip(views.isEmpty() ? title : views.first()->url().toDisplayString());
-        if (i == m_tabs->currentIndex()) selectedRow = m_sidebarTabList->count() - 1;
-    }
+
+    auto appendSection = [this, &selectedRow](const QString &heading, bool pinnedGroup) {
+        QVector<int> indices;
+        for (int i = 0; i < m_tabs->count(); ++i) {
+            QWidget *page = m_tabs->widget(i);
+            if (page && m_tabs->isTabVisible(i) && page->property("pinned").toBool() == pinnedGroup)
+                indices.append(i);
+        }
+        if (indices.isEmpty()) return;
+
+        auto *section = new QListWidgetItem(heading);
+        section->setFlags(Qt::NoItemFlags);
+        QFont sectionFont = section->font();
+        sectionFont.setPointSize(8);
+        sectionFont.setBold(true);
+        section->setFont(sectionFont);
+        section->setForeground(QColor(m_darkTheme ? "#8f8998" : "#85808d"));
+        section->setSizeHint(QSize(0, 25));
+        m_sidebarTabList->addItem(section);
+
+        for (const int i : indices) {
+            QWidget *page = m_tabs->widget(i);
+            if (!page) continue;
+            const auto views = page->findChildren<QWebEngineView *>();
+            const bool privateMode = page->property("privateMode").toBool();
+            QString title = page->property("tabTitle").toString();
+            if (title.isEmpty() && !views.isEmpty()) title = views.first()->title();
+            if (title.isEmpty()) title = privateMode ? "Private tab" : "New tab";
+            const QString fullTitle = title;
+            if (privateMode) title = "Private · " + title;
+            auto *item = new QListWidgetItem(title.left(34));
+            item->setData(Qt::UserRole, i);
+            if (!views.isEmpty() && !views.first()->icon().isNull()) item->setIcon(views.first()->icon());
+            else item->setIcon(makeSidebarIcon("page"));
+            item->setToolTip(views.isEmpty() ? fullTitle : fullTitle + "\n" + views.first()->url().toDisplayString());
+            item->setSizeHint(QSize(0, 36));
+            m_sidebarTabList->addItem(item);
+            if (i == m_tabs->currentIndex()) selectedRow = m_sidebarTabList->count() - 1;
+        }
+    };
+
+    appendSection("PINNED", true);
+    appendSection("TODAY", false);
     if (selectedRow >= 0) m_sidebarTabList->setCurrentRow(selectedRow);
 }
 
@@ -2539,6 +2685,7 @@ void MainWindow::customizeHomePage()
         refresh();
     });
     dialog.exec();
+    syncSidebarFavorites();
     for (QWebEngineView *view : findChildren<QWebEngineView *>())
         if (view && view->url().scheme() == "arcane")
             view->setHtml(newTabHtml(m_darkTheme, m_searchEngine), QUrl("arcane://newtab"));
@@ -2969,7 +3116,7 @@ void MainWindow::setThemeMode(const QString &mode)
 void MainWindow::toggleSidebar()
 {
     const int start = m_sidebar->width();
-    const int end = start > 80 ? 0 : 224;
+    const int end = start > 80 ? 0 : 252;
     if (end > 0) m_sidebar->setVisible(true);
     auto *animation = new QPropertyAnimation(m_sidebar, "minimumWidth", this);
     animation->setDuration(260);

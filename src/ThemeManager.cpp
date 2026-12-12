@@ -70,8 +70,8 @@ void ThemeManager::save(const QString &workspace, const ThemeDefinition &theme)
 QList<ThemeDefinition> ThemeManager::presets()
 {
     return {
+        {"graphite", "Graphite", "Dark", {"#495565", "#29313d", "#171d26"}, "#9db9dc", 145, 1, 18},
         {"midnight", "Midnight", "Dark", {"#51406b", "#292235", "#17151d"}, "#c9a7ed", 135, 2, 28},
-        {"graphite", "Graphite", "Dark", {"#444b58", "#252a33", "#15181e"}, "#aebbd0", 145, 1, 18},
         {"ocean", "Ocean", "Dark", {"#245c78", "#1b3448", "#151d2a"}, "#8ac9e8", 125, 3, 34},
         {"forest", "Forest", "Dark", {"#42634e", "#263c31", "#151e19"}, "#a9d1a9", 135, 4, 32},
         {"sunset", "Sunset", "Dark", {"#75465b", "#3a2838", "#1b1720"}, "#efb1a0", 120, 3, 30},

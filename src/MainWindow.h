@@ -62,6 +62,7 @@ private:
     QLineEdit *m_address = nullptr;
     QComboBox *m_workspaceSelector = nullptr;
     QListWidget *m_sidebarTabList = nullptr;
+    QWidget *m_sidebarFavorites = nullptr;
     QString m_currentWorkspace = "Personal";
     QString m_searchEngine = "Google";
     QToolButton *m_themeButton = nullptr;
@@ -82,6 +83,7 @@ private:
 
     void buildInterface();
     void syncSidebarTabs();
+    void syncSidebarFavorites();
     void addTab(const QUrl &url = QUrl("arcane://newtab"), bool privateMode = false);
     void addPrivateTab();
     void closeCurrentTab();

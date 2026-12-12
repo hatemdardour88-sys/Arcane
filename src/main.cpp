@@ -38,6 +38,11 @@ int main(int argc, char *argv[])
                 app.exit(2);
                 return;
             }
+            const QPixmap appIcon = window.windowIcon().pixmap(QSize(32, 32));
+            if (window.windowIcon().isNull() || appIcon.isNull()) {
+                app.exit(5);
+                return;
+            }
             if (!screenshotPath.isEmpty()) {
                 QScreen *screen = window.screen();
                 if (!screen) {

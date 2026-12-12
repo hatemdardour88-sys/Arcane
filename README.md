@@ -6,7 +6,7 @@
 
 ## Interface direction
 
-ARCANE's desktop shell is being redesigned around a vertical workspace-and-tab sidebar, compact browser chrome, a calmer dark/light palette, and a distinct ARCANE application icon. The implementation is native Qt 6 on Windows; it adapts familiar Arc-style interaction patterns without shipping macOS-only AppKit code or Arc/Cra branding.
+ARCANE's desktop shell is being redesigned around a vertical workspace-and-tab sidebar, a Favorites grid, grouped Pinned and Today tabs, compact browser chrome, a calmer dark/light palette, and a distinct ARCANE application icon. The implementation is native Qt 6 on Windows; it adapts familiar Arc-style interaction patterns without shipping macOS-only AppKit code or Arc/Cra branding.
 
 ## Implemented in the current source
 
@@ -44,7 +44,7 @@ ARCANE's desktop shell is being redesigned around a vertical workspace-and-tab s
 
 ## Build and packaging
 
-Before configuring a local Windows build, generate the application icon with `python -m pip install pillow` followed by `python tools/build_icon.py`. The Windows CI workflow does this automatically.
+Before configuring a local Windows build, install Pillow with `python -m pip install pillow`, then run `python tools/build_icon.py`. The script packages `assets/arcane-source.png` into the Qt PNG resource and multi-size Windows ICO. The Windows CI workflow does this automatically.
 
 GitHub Actions builds ARCANE on Windows and packages a per-user installer with Inno Setup. Do not treat an artifact from an older commit as a current release: use only the installer artifact associated with the latest successful workflow run.
 
