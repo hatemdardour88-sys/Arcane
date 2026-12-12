@@ -1429,10 +1429,17 @@ void MainWindow::buildNotesWorkspace(QWidget *parent)
     auto *left = new QWidget(split); left->setMinimumWidth(220); left->setMaximumWidth(310);
     auto *ll = new QVBoxLayout(left); ll->setContentsMargins(0,8,12,0);
     m_notesSearch = new QLineEdit(left); m_notesSearch->setPlaceholderText("Search all notes…"); m_notesSearch->setObjectName("addressBar");
-    auto *label = new QLabel("WORKSPACE",left); label->setObjectName("sectionLabel");
+    auto *label = new QLabel("PAGES",left); label->setObjectName("sectionLabel");
+    auto *viewRow = new QHBoxLayout;
+    auto *pagesButton = new QPushButton("Pages",left); pagesButton->setObjectName("notesPagesButton");
+    auto *trashButton = new QPushButton("Trash",left); trashButton->setObjectName("notesTrashButton");
+    viewRow->addWidget(pagesButton); viewRow->addWidget(trashButton);
     m_notesList = new QListWidget(left); m_notesList->setObjectName("sidebarTabs"); m_notesList->setFrameShape(QFrame::NoFrame);
+    auto *restore = new QPushButton("Restore page",left); restore->setObjectName("navItem"); restore->hide();
     auto *remove = new QPushButton("Move to trash",left); remove->setObjectName("navItem");
-    ll->addWidget(m_notesSearch); ll->addWidget(label); ll->addWidget(m_notesList,1); ll->addWidget(remove);
+    ll->addWidget(m_notesSearch); ll->addWidget(label); ll->addLayout(viewRow); ll->addWidget(m_notesList,1); ll->addWidget(restore); ll->addWidget(remove);
+    connect(pagesButton,&QPushButton::clicked,this,[this]{m_showNotesTrash=false;refreshNotesList();});
+    connect(trashButton,&QPushButton::clicked,this,[this]{m_showNotesTrash=true;refreshNotesList();});
     auto *right = new QWidget(split); auto *rl = new QVBoxLayout(right); rl->setContentsMargins(20,8,4,0);
     m_notesTitle = new QLineEdit(right); m_notesTitle->setPlaceholderText("Untitled"); m_notesTitle->setStyleSheet("font-size:30px;font-weight:750;border:0;background:transparent;padding:8px 0;");
     auto *meta = new QLabel("Saved automatically · Stored locally on this device",right); meta->setStyleSheet("color:#9993a3;font-size:11px;background:transparent;");
@@ -1446,6 +1453,12 @@ void MainWindow::buildNotesWorkspace(QWidget *parent)
     action("H3",[this]{QTextCursor c=m_notesEditor->textCursor();QTextBlockFormat b;b.setHeadingLevel(3);c.mergeBlockFormat(b);});
     action("• List",[this]{m_notesEditor->textCursor().insertList(QTextListFormat::ListDisc);});
     action("1. List",[this]{m_notesEditor->textCursor().insertList(QTextListFormat::ListDecimal);});
+    action("☐ To-do",[this]{m_notesEditor->textCursor().insertText("☐  ");});
+    action("Quote",[this]{QTextCursor c=m_notesEditor->textCursor();QTextBlockFormat b;b.setLeftMargin(22);b.setBackground(QColor("#302a3a"));c.mergeBlockFormat(b);QTextCharFormat f;f.setFontItalic(true);c.mergeCharFormat(f);});
+    action("Code",[this]{QTextCursor c=m_notesEditor->textCursor();QTextBlockFormat b;b.setBackground(QColor("#24212b"));b.setLeftMargin(12);c.mergeBlockFormat(b);QTextCharFormat f;f.setFontFamily("Consolas");f.setForeground(QColor("#d8c7ed"));c.mergeCharFormat(f);});
+    action("Callout",[this]{QTextCursor c=m_notesEditor->textCursor();QTextBlockFormat b;b.setBackground(QColor("#302a3a"));b.setLeftMargin(16);b.setTopMargin(5);b.setBottomMargin(5);c.mergeBlockFormat(b);});
+    action("Table",[this]{m_notesEditor->textCursor().insertTable(2,2);});
+    action("Divider",[this]{m_notesEditor->textCursor().insertHtml("<hr/>");});
     rl->addWidget(m_notesTitle);rl->addWidget(meta);rl->addWidget(tools);rl->addWidget(m_notesEditor,1);
     split->addWidget(left);split->addWidget(right);split->setStretchFactor(1,1);split->setSizes({245,760});root->addWidget(split,1);
     auto *timer=new QTimer(parent);timer->setSingleShot(true);timer->setInterval(700);
@@ -1454,7 +1467,7 @@ void MainWindow::buildNotesWorkspace(QWidget *parent)
         QSettings st;QVariantList ns=st.value("browser/notes").toList();
         for(int i=0;i<ns.size();++i){QVariantMap n=ns[i].toMap();if(n.value("id").toString()!=m_selectedNoteId)continue;
             n["title"]=m_notesTitle->text().trimmed().isEmpty()?"Untitled":m_notesTitle->text().trimmed();
-            n["html"]=m_notesEditor->toHtml();n["body"]=m_notesEditor->toPlainText();n["workspace"]=m_currentWorkspace;
+            n["html"]=m_notesEditor->toHtml();n["body"]=m_notesEditor->toPlainText();
             n["updated"]=QDateTime::currentDateTimeUtc();ns[i]=n;break;}
         st.setValue("browser/notes",ns);refreshNotesList();
     };
@@ -1462,40 +1475,79 @@ void MainWindow::buildNotesWorkspace(QWidget *parent)
     connect(m_notesTitle,&QLineEdit::textChanged,parent,[timer]{timer->start();});
     connect(m_notesEditor,&QTextEdit::textChanged,parent,[timer]{timer->start();});
     connect(m_notesSearch,&QLineEdit::textChanged,this,[this]{refreshNotesList();});
-    connect(m_notesList,&QListWidget::currentRowChanged,this,[this,timer](int row){
-        if(row<0)return;timer->stop();
+    connect(m_notesList,&QListWidget::currentRowChanged,this,[this,timer,restore,remove](int row){
+        if(row<0){restore->hide();return;}timer->stop();
         if(!m_selectedNoteId.isEmpty()){
             QSettings st;QVariantList ns=st.value("browser/notes").toList();
             for(int i=0;i<ns.size();++i){QVariantMap n=ns[i].toMap();if(n.value("id").toString()==m_selectedNoteId){n["title"]=m_notesTitle->text();n["html"]=m_notesEditor->toHtml();n["body"]=m_notesEditor->toPlainText();ns[i]=n;break;}}st.setValue("browser/notes",ns);
         }
         const QString id=m_notesList->item(row)->data(Qt::UserRole).toString();QSettings st;const QVariantList ns=st.value("browser/notes").toList();
         for(const QVariant &v:ns){const QVariantMap n=v.toMap();if(n.value("id").toString()!=id)continue;
-            m_selectedNoteId=id;m_notesTitle->setText(n.value("title","Untitled").toString());
+            m_selectedNoteId=id;restore->setVisible(n.value("trashed").toBool());
+            remove->setText(n.value("trashed").toBool()?"Delete permanently":"Move to trash");
+            m_notesTitle->setText(n.value("title","Untitled").toString());
             if(n.contains("html"))m_notesEditor->setHtml(n.value("html").toString());else m_notesEditor->setPlainText(n.value("body").toString());break;}
     });
     connect(create,&QPushButton::clicked,this,[this]{
+        m_showNotesTrash=false;
         QSettings st;QVariantList ns=st.value("browser/notes").toList();const QString id=QUuid::createUuid().toString(QUuid::WithoutBraces);
         ns.append(QVariantMap{{"id",id},{"title","Untitled"},{"body",""},{"html",""},{"workspace",m_currentWorkspace},{"folder","General"}});
         st.setValue("browser/notes",ns);refreshNotesList();
         for(int i=0;i<m_notesList->count();++i)if(m_notesList->item(i)->data(Qt::UserRole).toString()==id){m_notesList->setCurrentRow(i);break;}
         m_notesTitle->setFocus();m_notesTitle->selectAll();
     });
+    connect(restore,&QPushButton::clicked,this,[this,timer]{
+        timer->stop();QSettings st;QVariantList ns=st.value("browser/notes").toList();
+        for(int i=0;i<ns.size();++i){QVariantMap n=ns[i].toMap();if(n.value("id").toString()==m_selectedNoteId){n["trashed"]=false;n.remove("trashedAt");ns[i]=n;break;}}
+        st.setValue("browser/notes",ns);m_showNotesTrash=false;refreshNotesList();
+    });
     connect(remove,&QPushButton::clicked,this,[this,timer]{
         timer->stop();QSettings st;QVariantList ns=st.value("browser/notes").toList();
-        for(int i=ns.size()-1;i>=0;--i)if(ns[i].toMap().value("id").toString()==m_selectedNoteId)ns.removeAt(i);
+        for(int i=ns.size()-1;i>=0;--i){QVariantMap n=ns[i].toMap();if(n.value("id").toString()!=m_selectedNoteId)continue;
+            if(m_showNotesTrash){if(QMessageBox::question(this,"Delete page permanently?","This page cannot be recovered after permanent deletion.")!=QMessageBox::Yes)return;ns.removeAt(i);}
+            else{n["trashed"]=true;n["trashedAt"]=QDateTime::currentDateTimeUtc();ns[i]=n;}
+            break;
+        }
         st.setValue("browser/notes",ns);m_selectedNoteId.clear();m_notesTitle->clear();m_notesEditor->clear();refreshNotesList();
     });
     refreshNotesList();
 }
 void MainWindow::refreshNotesList()
 {
-    if(!m_notesList)return;QSettings st;const QVariantList ns=st.value("browser/notes").toList();
-    const QString query=m_notesSearch?m_notesSearch->text():QString();const QString selected=m_selectedNoteId;m_notesList->clear();
-    for(const QVariant &v:ns){const QVariantMap n=v.toMap();if(n.value("workspace",m_currentWorkspace).toString()!=m_currentWorkspace)continue;
+    if(!m_notesList)return;
+    QSettings st;
+    QVariantList ns=st.value("browser/notes").toList();
+    bool migrated=false;
+    for(int i=0;i<ns.size();++i){
+        QVariantMap n=ns[i].toMap();
+        if(n.value("id").toString().isEmpty()){n["id"]=QUuid::createUuid().toString(QUuid::WithoutBraces);migrated=true;}
+        if(!n.contains("workspace")){n["workspace"]=m_currentWorkspace;migrated=true;}
+        ns[i]=n;
+    }
+    if(migrated)st.setValue("browser/notes",ns);
+    const QString query=m_notesSearch?m_notesSearch->text():QString();
+    const QString selected=m_selectedNoteId;
+    m_notesList->clear();
+    if(auto *pages=m_notesPage->findChild<QPushButton*>("notesPagesButton"))pages->setEnabled(!m_showNotesTrash);
+    if(auto *trash=m_notesPage->findChild<QPushButton*>("notesTrashButton"))trash->setEnabled(m_showNotesTrash);
+    if(auto *remove=m_notesPage->findChild<QPushButton*>("navItem"))remove->setText(m_showNotesTrash?"Delete permanently":"Move to trash");
+    bool selectedVisible=false;
+    for(const QVariant &v:ns){
+        const QVariantMap n=v.toMap();
+        if(n.value("workspace",m_currentWorkspace).toString()!=m_currentWorkspace)continue;
+        if(n.value("trashed").toBool()!=m_showNotesTrash)continue;
         const QString title=n.value("title","Untitled").toString(),body=n.value("body").toString();
         if(!query.isEmpty()&&!title.contains(query,Qt::CaseInsensitive)&&!body.contains(query,Qt::CaseInsensitive))continue;
-        auto *item=new QListWidgetItem(title);item->setData(Qt::UserRole,n.value("id").toString());m_notesList->addItem(item);
-        if(n.value("id").toString()==selected)m_notesList->setCurrentItem(item);
+        auto *item=new QListWidgetItem(title);
+        item->setData(Qt::UserRole,n.value("id").toString());
+        m_notesList->addItem(item);
+        if(n.value("id").toString()==selected){m_notesList->setCurrentItem(item);selectedVisible=true;}
+    }
+    if(!selectedVisible){
+        m_selectedNoteId.clear();
+        m_notesTitle->clear();
+        m_notesEditor->clear();
+        if(auto *restore=m_notesPage->findChild<QPushButton*>("navItem"))restore->hide();
     }
     if(m_notesList->count()&&m_notesList->currentRow()<0)m_notesList->setCurrentRow(0);
 }
@@ -2163,6 +2215,7 @@ void MainWindow::switchWorkspace(const QString &name)
     if (firstVisible >= 0) m_tabs->setCurrentIndex(firstVisible);
     else addTab();
     updateAddressBar();
+    if (m_contentStack && m_notesPage && m_contentStack->currentWidget() == m_notesPage) refreshNotesList();
     applyMemoryPolicy();
 }
 
