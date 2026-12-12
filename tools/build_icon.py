@@ -8,16 +8,27 @@ ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets"
 SIZE = 1024
 
-# Traced from the supplied ARCANE mark. Coordinates use a 512x512 canvas.
-# Four independent polygons preserve the logo's original negative-space cuts.
-MARK_POLYGONS = [
-    [(307.50, 214.22), (266.47, 251.91), (263.96, 255.26),
-     (359.43, 376.69), (406.33, 376.69)],
-    [(283.22, 174.86), (149.22, 303.83), (105.67, 375.85),
-     (299.13, 201.66)],
-    [(255.58, 129.64), (186.07, 243.53), (274.01, 158.95)],
-    [(208.68, 296.29), (124.94, 376.69), (152.57, 376.69)],
-]
+def load_mark_polygons() -> list[list[tuple[float, float]]]:
+    # assets/arcane.svg is the single source of truth for the supplied logo.
+    import re
+    import xml.etree.ElementTree as ET
+
+    svg_path = ASSETS / "arcane.svg"
+    root = ET.parse(svg_path).getroot()
+    polygons: list[list[tuple[float, float]]] = []
+    for node in root.iter():
+        if node.tag.endswith("path"):
+            values = re.findall(r"[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)", node.attrib.get("d", ""))
+            if len(values) < 6 or len(values) % 2:
+                raise ValueError(f"Invalid polygon path in {svg_path}")
+            polygon = [
+                (float(values[index]), float(values[index + 1]))
+                for index in range(0, len(values), 2)
+            ]
+            polygons.append(polygon)
+    if not polygons:
+        raise ValueError(f"No logo paths found in {svg_path}")
+    return polygons
 
 
 def build_icon() -> Image.Image:
@@ -48,7 +59,7 @@ def build_icon() -> Image.Image:
     # Render at 1024px then downsample for clean edges at every Windows icon size.
     points = [
         [(round(x * 2), round(y * 2)) for x, y in polygon]
-        for polygon in MARK_POLYGONS
+        for polygon in load_mark_polygons()
     ]
 
     shadow = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
