@@ -543,12 +543,12 @@ void MainWindow::buildInterface()
     titleLayout->addWidget(minimizeButton);
     titleLayout->addWidget(maximizeButton);
     titleLayout->addWidget(closeButton);
-    connect(minimizeButton, &QPushButton::clicked, this, &QWidget::showMinimized);
-    connect(maximizeButton, &QPushButton::clicked, this, [this] {
+    connect(minimizeButton, &QToolButton::clicked, this, &QWidget::showMinimized);
+    connect(maximizeButton, &QToolButton::clicked, this, [this] {
         if (isMaximized()) showNormal();
         else showMaximized();
     });
-    connect(closeButton, &QPushButton::clicked, this, &QWidget::close);
+    connect(closeButton, &QToolButton::clicked, this, &QWidget::close);
     root->addWidget(titleBar);
 
     auto *body = new QWidget(m_central);

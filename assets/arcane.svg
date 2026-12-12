@@ -14,19 +14,24 @@
       <stop offset=".44" stop-color="#78aaff"/>
       <stop offset="1" stop-color="#c49aff"/>
     </linearGradient>
-    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+    <filter id="glow" x="0%" y="0%" width="100%" height="100%">
       <feGaussianBlur stdDeviation="18"/>
     </filter>
+    <clipPath id="iconClip">
+      <rect x="8" y="8" width="496" height="496" rx="118"/>
+    </clipPath>
   </defs>
   <rect x="8" y="8" width="496" height="496" rx="118" fill="url(#surface)"/>
   <rect x="8" y="8" width="496" height="496" rx="118" fill="url(#halo)"/>
-  <path d="M126 404 C143 258 202 121 256 121 C310 121 369 258 386 404"
-        fill="none" stroke="#78aaff" stroke-width="94" stroke-linecap="round"
-        opacity=".30" filter="url(#glow)"/>
-  <path d="M126 404 C143 258 202 121 256 121 C310 121 369 258 386 404"
-        fill="none" stroke="url(#ribbon)" stroke-width="76" stroke-linecap="round"/>
-  <path d="M143 373 C164 244 210 147 256 145"
-        fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity=".28"/>
+  <g clip-path="url(#iconClip)">
+    <path d="M126 404 C143 258 202 121 256 121 C310 121 369 258 386 404"
+          fill="none" stroke="#78aaff" stroke-width="94" stroke-linecap="round"
+          opacity=".30" filter="url(#glow)"/>
+    <path d="M126 404 C143 258 202 121 256 121 C310 121 369 258 386 404"
+          fill="none" stroke="url(#ribbon)" stroke-width="76" stroke-linecap="round"/>
+    <path d="M143 373 C164 244 210 147 256 145"
+          fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity=".28"/>
+  </g>
   <rect x="8.5" y="8.5" width="495" height="495" rx="117.5"
         fill="none" stroke="#ffffff" stroke-opacity=".12"/>
 </svg>

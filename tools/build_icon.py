@@ -3,7 +3,7 @@ from __future__ import annotations
 from math import hypot
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets"
@@ -72,6 +72,7 @@ def build_artwork() -> Image.Image:
     for x, y in (arch[0], arch[-1]):
         glow_draw.ellipse((x-cap, y-cap, x+cap, y+cap), fill=145)
     glow_mask = glow_mask.filter(ImageFilter.GaussianBlur(58))
+    glow_mask = ImageChops.multiply(glow_mask, rounded)
     glow = Image.new("RGBA", (SIZE, SIZE), (87, 126, 222, 0))
     glow.putalpha(glow_mask.point(lambda value: round(value * 0.52)))
     icon = Image.alpha_composite(icon, glow)
