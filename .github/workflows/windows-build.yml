@@ -26,6 +26,15 @@ jobs:
           tar -xzf source.tar.gz --strip-components=1
           if ($LASTEXITCODE -ne 0) { throw "Source archive extraction failed" }
 
+      - name: Generate ARCANE application icon
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pillow
+          python tools/build_icon.py
+          if (!(Test-Path -LiteralPath "assets/arcane.png") -or !(Test-Path -LiteralPath "assets/arcane.ico")) {
+            throw "ARCANE icon generation failed"
+          }
+
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:

@@ -22,6 +22,14 @@ target_link_libraries(arcane PRIVATE
     Qt6::Network
 )
 
+qt_add_resources(arcane "arcane_assets"
+    PREFIX "/"
+    FILES assets/arcane.png
+)
+
 if(WIN32)
+    set(ARCANE_ICON_FILE "${CMAKE_CURRENT_SOURCE_DIR}/assets/arcane.ico")
+    configure_file(arcane.rc.in "${CMAKE_CURRENT_BINARY_DIR}/arcane.rc" @ONLY)
+    target_sources(arcane PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/arcane.rc")
     set_target_properties(arcane PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()
