@@ -65,6 +65,25 @@ void main() {
     expect(store.recurring.single.nextDue, DateTime(2027, 1, 15));
   });
 
+  test('edited transactions replace the original record and persist', () async {
+    final store = await MontraStore.load();
+    final original = MontraTransaction(
+      id: 'editable', title: 'Lunch', amount: 12, category: 'Food',
+      date: DateTime.utc(2026, 12, 10), type: TransactionType.expense);
+    await store.addTransaction(original);
+    await store.updateTransaction(MontraTransaction(
+      id: original.id, title: 'Groceries', amount: 24,
+      category: 'Shopping', date: original.date,
+      type: TransactionType.expense, accountId: original.accountId));
+    expect(store.transactions, hasLength(1));
+    expect(store.transactions.single.title, 'Groceries');
+    expect(store.totalExpenses, 24);
+
+    final reloaded = await MontraStore.load();
+    expect(reloaded.transactions.single.amount, 24);
+    expect(reloaded.transactions.single.category, 'Shopping');
+  });
+
   test('invalid backup is rejected without replacing existing data', () async {
     final store = await MontraStore.load();
     await store.addTransaction(MontraTransaction(
