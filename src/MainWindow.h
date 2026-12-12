@@ -60,6 +60,7 @@ private:
     QString m_selectedNoteId;
     bool m_showNotesTrash = false;
     QLineEdit *m_address = nullptr;
+    QToolButton *m_securityIndicator = nullptr;
     QComboBox *m_workspaceSelector = nullptr;
     QListWidget *m_sidebarTabList = nullptr;
     QWidget *m_sidebarFavorites = nullptr;
