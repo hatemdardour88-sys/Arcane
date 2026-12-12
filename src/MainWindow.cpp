@@ -243,7 +243,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
     m_memoryPolicyTimer->setInterval(15000);
     connect(m_memoryPolicyTimer, &QTimer::timeout, this, &MainWindow::applyMemoryPolicy);
     m_memoryPolicyTimer->start();
-    QTimer::singleShot(0, this, &MainWindow::showFirstRunTutorial);
+    QTimer::singleShot(0, this, [this] { showFirstRunTutorial(); });
 }
 
 void MainWindow::buildInterface()
