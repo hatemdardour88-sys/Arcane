@@ -48,6 +48,7 @@ private:
     QLineEdit *m_notesTitle = nullptr;
     QTextEdit *m_notesEditor = nullptr;
     QString m_selectedNoteId;
+    bool m_showNotesTrash = false;
     QLineEdit *m_address = nullptr;
     QComboBox *m_workspaceSelector = nullptr;
     QListWidget *m_sidebarTabList = nullptr;
