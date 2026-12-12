@@ -67,6 +67,7 @@
 #include <QFormLayout>
 #include <QFileDialog>
 #include <functional>
+#include <memory>
 #include <QCheckBox>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -2419,20 +2420,54 @@ void MainWindow::buildSettingsWorkspace(QWidget *parent)
     auto *apply=new QPushButton("Save theme for this workspace",content);apply->setObjectName("sideAction");
     form->addRow("Search engine",search);form->addRow("Theme preset",preset);form->addRow("Appearance",appearance);form->addRow("Theme name",name);form->addRow("Gradient direction",angle);form->addRow("Grain texture",grain);form->addRow("Glass intensity",glass);
     root->addWidget(content,0);root->addWidget(preview);root->addLayout(files);root->addWidget(apply,0,Qt::AlignLeft);root->addStretch();
-    ThemeDefinition draft=ThemeManager::load(m_currentWorkspace);
-    auto load=[&](const ThemeDefinition &t){draft=t;name->setText(t.name);appearance->setCurrentText(t.appearance);angle->setValue(t.gradientAngle);grain->setValue(t.grain);glass->setValue(t.glass);const int i=preset->findData(t.id);preset->setCurrentIndex(i>=0?i:preset->count()-1);};
-    auto previewUpdate=[&]{draft.name=name->text().trimmed().isEmpty()?"Custom":name->text().trimmed();draft.appearance=appearance->currentText();draft.gradientAngle=angle->value();draft.grain=grain->value();draft.glass=glass->value();const bool dark=draft.appearance=="System"?(QApplication::palette().color(QPalette::Window).lightness()<128):draft.appearance=="Dark";const auto p=ThemeManager::palette(draft,dark);preview->setStyleSheet("background:"+ThemeManager::gradientStyle(draft,dark)+";color:"+p.text+";border:1px solid "+p.border+";border-radius:16px;padding:20px;font-size:18px;font-weight:700;");};
-    load(draft);previewUpdate();
-    connect(search,&QComboBox::currentTextChanged,this,[this](const QString &v){m_searchEngine=v;QSettings().setValue("browser/searchEngine",v);if(m_address)m_address->setPlaceholderText(QString("Search %1 or enter an address").arg(v));});
-    connect(preset,qOverload<int>(&QComboBox::currentIndexChanged),this,[&,preset](int i){if(i<0)return;for(const auto &t:ThemeManager::presets())if(t.id==preset->itemData(i).toString()){load(t);previewUpdate();break;}});
-    connect(appearance,&QComboBox::currentTextChanged,this,[&]{previewUpdate();});
-    connect(name,&QLineEdit::textChanged,this,[&]{draft.id="custom";previewUpdate();});
-    connect(angle,&QSlider::valueChanged,this,[&]{draft.id="custom";previewUpdate();});
-    connect(grain,&QSlider::valueChanged,this,[&]{draft.id="custom";previewUpdate();});
-    connect(glass,&QSlider::valueChanged,this,[&]{draft.id="custom";previewUpdate();});
-    connect(apply,&QPushButton::clicked,this,[&,apply]{draft.name=name->text().trimmed().isEmpty()?"Custom":name->text().trimmed();ThemeManager::save(m_currentWorkspace,draft);setThemeMode(draft.appearance);statusBar()->showMessage("Theme saved for "+m_currentWorkspace,2500);});
-    connect(import,&QPushButton::clicked,this,[&,parent]{const QString path=QFileDialog::getOpenFileName(parent,"Import ARCANE theme",QString(),"ARCANE theme (*.json)");if(path.isEmpty())return;QFile f(path);if(!f.open(QIODevice::ReadOnly))return;const auto doc=QJsonDocument::fromJson(f.readAll());ThemeDefinition t;QString error;if(!doc.isObject()||!ThemeManager::fromJson(doc.object(),&t,&error)){QMessageBox::warning(parent,"Invalid theme",error);return;}load(t);previewUpdate();});
-    connect(export,&QPushButton::clicked,this,[&,parent]{draft.name=name->text().trimmed().isEmpty()?"Custom":name->text().trimmed();const QString path=QFileDialog::getSaveFileName(parent,"Export ARCANE theme",draft.name+".json","ARCANE theme (*.json)");if(path.isEmpty())return;QFile f(path);if(f.open(QIODevice::WriteOnly|QIODevice::Truncate))f.write(QJsonDocument(ThemeManager::toJson(draft)).toJson(QJsonDocument::Indented));});
+
+    auto draft=std::make_shared<ThemeDefinition>(ThemeManager::load(m_currentWorkspace));
+    auto load=[draft,name,appearance,angle,grain,glass,preset](const ThemeDefinition &theme){
+        *draft=theme;
+        const QSignalBlocker b1(name),b2(appearance),b3(angle),b4(grain),b5(glass),b6(preset);
+        name->setText(theme.name);appearance->setCurrentText(theme.appearance);
+        angle->setValue(theme.gradientAngle);grain->setValue(theme.grain);glass->setValue(theme.glass);
+        const int i=preset->findData(theme.id);preset->setCurrentIndex(i>=0?i:preset->count()-1);
+    };
+    auto previewUpdate=[draft,name,appearance,angle,grain,glass,preview]{
+        draft->name=name->text().trimmed().isEmpty()?"Custom":name->text().trimmed();
+        draft->appearance=appearance->currentText();draft->gradientAngle=angle->value();
+        draft->grain=grain->value();draft->glass=glass->value();
+        const bool dark=draft->appearance=="System"?(QApplication::palette().color(QPalette::Window).lightness()<128):draft->appearance=="Dark";
+        const auto p=ThemeManager::palette(*draft,dark);
+        preview->setStyleSheet("background:"+ThemeManager::gradientStyle(*draft,dark)+";color:"+p.text+";border:1px solid "+p.border+";border-radius:16px;padding:20px;font-size:18px;font-weight:700;");
+    };
+    load(*draft);previewUpdate();
+    connect(search,&QComboBox::currentTextChanged,this,[this](const QString &v){
+        m_searchEngine=v;QSettings().setValue("browser/searchEngine",v);
+        if(m_address)m_address->setPlaceholderText(QString("Search %1 or enter an address").arg(v));
+    });
+    connect(preset,qOverload<int>(&QComboBox::currentIndexChanged),this,[draft,load,previewUpdate,preset](int i){
+        if(i<0)return;for(const auto &t:ThemeManager::presets())if(t.id==preset->itemData(i).toString()){load(t);previewUpdate();break;}
+    });
+    connect(appearance,&QComboBox::currentTextChanged,this,[previewUpdate]{previewUpdate();});
+    connect(name,&QLineEdit::textChanged,this,[draft,previewUpdate]{draft->id="custom";previewUpdate();});
+    connect(angle,&QSlider::valueChanged,this,[draft,previewUpdate]{draft->id="custom";previewUpdate();});
+    connect(grain,&QSlider::valueChanged,this,[draft,previewUpdate]{draft->id="custom";previewUpdate();});
+    connect(glass,&QSlider::valueChanged,this,[draft,previewUpdate]{draft->id="custom";previewUpdate();});
+    connect(apply,&QPushButton::clicked,this,[this,draft,name]{
+        draft->name=name->text().trimmed().isEmpty()?"Custom":name->text().trimmed();
+        ThemeManager::save(m_currentWorkspace,*draft);setThemeMode(draft->appearance);
+        statusBar()->showMessage("Theme saved for "+m_currentWorkspace,2500);
+    });
+    connect(import,&QPushButton::clicked,this,[draft,load,previewUpdate,parent]{
+        const QString path=QFileDialog::getOpenFileName(parent,"Import ARCANE theme",QString(),"ARCANE theme (*.json)");
+        if(path.isEmpty())return;QFile f(path);if(!f.open(QIODevice::ReadOnly))return;
+        const auto doc=QJsonDocument::fromJson(f.readAll());ThemeDefinition theme;QString error;
+        if(!doc.isObject()||!ThemeManager::fromJson(doc.object(),&theme,&error)){QMessageBox::warning(parent,"Invalid theme",error);return;}
+        load(theme);previewUpdate();
+    });
+    connect(export,&QPushButton::clicked,this,[draft,name,parent]{
+        draft->name=name->text().trimmed().isEmpty()?"Custom":name->text().trimmed();
+        const QString path=QFileDialog::getSaveFileName(parent,"Export ARCANE theme",draft->name+".json","ARCANE theme (*.json)");
+        if(path.isEmpty())return;QFile f(path);if(f.open(QIODevice::WriteOnly|QIODevice::Truncate))
+            f.write(QJsonDocument(ThemeManager::toJson(*draft)).toJson(QJsonDocument::Indented));
+    });
 }
 
 void MainWindow::manageBrowserSettings()
