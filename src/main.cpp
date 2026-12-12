@@ -6,6 +6,7 @@
 #include <QCommandLineParser>
 #include <QCommandLineOption>
 #include <QScreen>
+#include <QPixmap>
 #include <QTimer>
 
 int main(int argc, char *argv[])
