@@ -28,6 +28,8 @@ qt_add_resources(arcane "arcane_assets"
 )
 
 if(WIN32)
-    target_sources(arcane PRIVATE arcane.rc)
+    set(ARCANE_ICON_FILE "${CMAKE_CURRENT_SOURCE_DIR}/assets/arcane.ico")
+    configure_file(arcane.rc.in "${CMAKE_CURRENT_BINARY_DIR}/arcane.rc" @ONLY)
+    target_sources(arcane PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/arcane.rc")
     set_target_properties(arcane PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()
