@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="ARCANE logo">
+  <title>ARCANE</title>
+  <g fill="#F4F7FC" fill-rule="evenodd">
+    <path d="M 307.5 214.22 L 266.47 251.91 L 263.96 255.26 L 359.43 376.69 L 406.33 376.69 Z"/>
+    <path d="M 283.22 174.86 L 149.22 303.83 L 105.67 375.85 L 299.13 201.66 Z"/>
+    <path d="M 255.58 129.64 L 186.07 243.53 L 274.01 158.95 Z"/>
+    <path d="M 208.68 296.29 L 124.94 376.69 L 152.57 376.69 Z"/>
+  </g>
+</svg>

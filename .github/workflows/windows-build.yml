@@ -14,6 +14,7 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 35
     steps:
       # This repository uses Git's SHA-256 object format, which the hosted
       # checkout action's Git client currently cannot fetch. Download the
@@ -26,7 +27,18 @@ jobs:
           tar -xzf source.tar.gz --strip-components=1
           if ($LASTEXITCODE -ne 0) { throw "Source archive extraction failed" }
 
+      - name: Generate ARCANE application icon
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check --timeout 30 --retries 2 pillow
+          python tools/build_icon.py
+          if (!(Test-Path -LiteralPath "assets/arcane.png") -or !(Test-Path -LiteralPath "assets/arcane.ico")) {
+            throw "ARCANE icon generation failed"
+          }
+
       - name: Install Qt
+        timeout-minutes: 20
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.3'
@@ -44,7 +56,11 @@ jobs:
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
+        timeout-minutes: 10
         run: cmake --build build --config Release --parallel
+
+      - name: Run automated regression tests
+        run: ctest --test-dir build --output-on-failure
 
       - name: Stage app and deploy Qt runtime
         shell: pwsh
@@ -66,6 +82,15 @@ jobs:
             throw "ARCANE executable is missing from the installer payload"
           }
 
+      - name: Launch packaged app smoke test and capture UI
+        timeout-minutes: 2
+        shell: pwsh
+        run: |
+          $screenshot = Join-Path $env:GITHUB_WORKSPACE "arcane-smoke.png"
+          $process = Start-Process -FilePath "$PWD/dist/arcane.exe" -ArgumentList @("--smoke-test", "--screenshot", $screenshot) -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "ARCANE startup smoke test failed with exit code $($process.ExitCode)" }
+          if (!(Test-Path -LiteralPath $screenshot -PathType Leaf)) { throw "ARCANE did not produce its UI screenshot" }
+
       - name: Install Inno Setup
         shell: pwsh
         run: |
@@ -83,6 +108,13 @@ jobs:
         with:
           name: ARCANE-Windows-Installer
           path: dist/installer/ARCANE-Setup-0.1.0.exe
+          if-no-files-found: error
+
+      - name: Upload Windows UI screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: ARCANE-Windows-UI-Screenshot
+          path: arcane-smoke.png
           if-no-files-found: error
 
       - name: Upload portable application

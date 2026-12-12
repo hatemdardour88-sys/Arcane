@@ -6,7 +6,9 @@ This checklist records what must be exercised on a real Windows machine before a
 - [ ] Install from the generated per-user installer on a clean Windows 10/11 x64 account.
 - [ ] Launch ARCANE from the Start Menu and optional desktop shortcut.
 - [ ] Confirm the app starts without an administrator prompt.
+- [ ] Confirm the supplied ARCANE logo appears in the window, taskbar, Start Menu shortcut, and installer wizard; check that no generic/blank icon remains.
 - [ ] Confirm WebEngine helper processes, resources, locales, and Qt plugins are deployed.
+- [ ] Open Notes and Settings, then use Home/New Tab to return to the browser; confirm the active tab and address bar are restored.
 - [ ] Uninstall ARCANE and verify the uninstaller removes application files without silently deleting user browsing data.
 
 ## Normal profile persistence
@@ -33,7 +35,8 @@ This checklist records what must be exercised on a real Windows machine before a
 
 ## Notes, bookmarks, and history
 - [ ] Create/edit/delete notes and verify autosave after switching notes and closing/reopening the browser.
-- [ ] Create notes folders, rename folder labels through the folder selector, pin notes, and search by title/body.
+- [ ] Insert a to-do item from the slash menu and toolbar; toggle it by clicking its checkbox and using the keyboard; verify its state persists after autosave and restart.
+- [ ] Create workspace-specific notes folders, filter the page list by folder, move notes between folders, pin notes, and search by title/body.
 - [ ] Attach a note to a website and use the current-site filter.
 - [ ] Confirm private tabs do not silently associate their URLs with saved notes.
 - [ ] Create bookmarks, organize them into folders, search, open, and remove them.
@@ -74,7 +77,9 @@ This checklist records what must be exercised on a real Windows machine before a
 ## Performance, accessibility, and release security
 - [ ] Measure cold startup, idle RAM, RAM at 5/10/20 tabs, and Split View memory.
 - [ ] Verify frozen-tab reactivation and check that audible or active real-time pages remain responsive.
+- [ ] End a microphone/camera session in a background tab and confirm the tab can become eligible for freezing again after the page engine reports it inactive.
 - [ ] Test Windows display scaling, keyboard-only navigation, focus indicators, and reduced-motion expectations.
+- [ ] Verify the address-bar security indicator distinguishes HTTPS from plain HTTP and explains the difference.
 - [ ] Verify TLS certificate errors are not bypassed.
 - [ ] Verify external protocols and executable downloads require safe user-mediated handling.
 - [ ] Verify Chromium sandboxing remains enabled in packaged builds.

@@ -1,7 +1,20 @@
 #include "MainWindow.h"
 
 #include <QAction>
+#include <QIcon>
+#include <QPainter>
+#include <QPainterPath>
+#include <QColorDialog>
+#include <QSlider>
+#include <QRandomGenerator>
+#include <QImage>
+#include <QJsonDocument>
+#include <QUrl>
+#include <QPixmap>
+#include <QtMath>
+#include <QSignalBlocker>
 #include <QApplication>
+#include <QScreen>
 #include <QPalette>
 #include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
@@ -15,6 +28,17 @@
 #include <QShortcut>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QStackedWidget>
+#include <QSplitter>
+#include <QTextEdit>
+#include <QTextBlock>
+#include <QKeyEvent>
+#include <QTextCursor>
+#include <QTextList>
+#include <QTextBlockFormat>
+#include <QTextCharFormat>
+#include <QToolBar>
+#include <QUuid>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QNetworkAccessManager>
@@ -43,8 +67,14 @@
 #include <QDateTime>
 #include <QCloseEvent>
 #include <QFormLayout>
+#include <QGridLayout>
+#include <QScrollArea>
+#include <QFont>
+#include <QStyle>
 #include <QFileDialog>
 #include <functional>
+#include <memory>
+#include <utility>
 #include <QCheckBox>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -68,6 +98,15 @@
 #include <QUrlQuery>
 #include <QTimer>
 #include <QEasingCurve>
+#include <QMouseEvent>
+#include <QWindow>
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <windowsx.h>
+#endif
 
 class BasicRequestBlocker final : public QWebEngineUrlRequestInterceptor
 {
@@ -144,8 +183,12 @@ public:
 private:
     static bool matchesDomain(const QSet<QString> &rules, const QString &host)
     {
-        for (const QString &domain : rules)
-            if (host == domain || host.endsWith("." + domain)) return true;
+        if (rules.contains(host)) return true;
+        int separator = host.indexOf('.');
+        while (separator >= 0) {
+            if (rules.contains(host.mid(separator + 1))) return true;
+            separator = host.indexOf('.', separator + 1);
+        }
         return false;
     }
 
@@ -175,11 +218,214 @@ void applySecureWebSettings(QWebEngineView *view)
     settings->setAttribute(QWebEngineSettings::NavigateOnDropEnabled, false);
 }
 
+QIcon makeSidebarIcon(const QString &name)
+{
+    QPixmap pixmap(24, 24);
+    pixmap.fill(Qt::transparent);
+    QPainter p(&pixmap);
+    p.setRenderHint(QPainter::Antialiasing);
+    QPen pen(QColor("#9b91a6"), 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    p.setPen(pen);
+    p.setBrush(Qt::NoBrush);
+    QPainterPath path;
+    if (name == "home") {
+        path.moveTo(3.5, 10.5); path.lineTo(12, 3.8); path.lineTo(20.5, 10.5);
+        path.moveTo(6.5, 9.5); path.lineTo(6.5, 20); path.lineTo(17.5, 20); path.lineTo(17.5, 9.5);
+        path.moveTo(10, 20); path.lineTo(10, 14); path.lineTo(14, 14); path.lineTo(14, 20);
+        p.drawPath(path);
+    } else if (name == "note") {
+        p.drawRoundedRect(QRectF(5, 3.5, 14, 17), 2.5, 2.5);
+        p.drawLine(8, 8, 16, 8); p.drawLine(8, 12, 16, 12); p.drawLine(8, 16, 14, 16);
+    } else if (name == "bookmark") {
+        path.moveTo(6, 4); path.lineTo(18, 4); path.lineTo(18, 20); path.lineTo(12, 16); path.lineTo(6, 20); path.closeSubpath();
+        p.drawPath(path);
+    } else if (name == "history") {
+        p.drawEllipse(QRectF(4, 4, 16, 16)); p.drawLine(12, 7, 12, 12); p.drawLine(12, 12, 16, 14);
+        p.drawLine(3, 5, 3, 9); p.drawLine(3, 5, 7, 5);
+    } else if (name == "download") {
+        p.drawLine(12, 3, 12, 15); p.drawLine(7, 10, 12, 15); p.drawLine(17, 10, 12, 15);
+        path.moveTo(4, 17); path.lineTo(4, 20); path.lineTo(20, 20); path.lineTo(20, 17); p.drawPath(path);
+    } else if (name == "import") {
+        p.drawLine(3, 7, 13, 7); p.drawLine(9, 3, 13, 7); p.drawLine(9, 11, 13, 7);
+        path.moveTo(14, 11); path.lineTo(14, 19); path.lineTo(20, 19); path.lineTo(20, 11); p.drawPath(path);
+    } else if (name == "shield" || name == "privacy") {
+        path.moveTo(12, 3); path.lineTo(19, 6); path.lineTo(18, 14); path.quadTo(16, 19, 12, 21);
+        path.quadTo(8, 19, 6, 14); path.lineTo(5, 6); path.closeSubpath(); p.drawPath(path);
+        p.drawLine(9, 12, 11, 14); p.drawLine(11, 14, 15, 9);
+    } else if (name == "appearance") {
+        p.drawEllipse(QRectF(4, 4, 16, 16)); p.drawLine(12, 4, 12, 20);
+    } else if (name == "sparkles") {
+        path.moveTo(12, 3); path.lineTo(14, 10); path.lineTo(21, 12); path.lineTo(14, 14); path.lineTo(12, 21); path.lineTo(10, 14); path.lineTo(3, 12); path.lineTo(10, 10); path.closeSubpath();
+        p.drawPath(path);
+    } else if (name == "settings") {
+        p.drawEllipse(QRectF(8, 8, 8, 8)); p.drawEllipse(QRectF(10.5, 10.5, 3, 3));
+        for (int i = 0; i < 8; ++i) { const qreal a = i * 3.141592653589793 / 4.0; p.drawLine(QPointF(12 + 5.2 * qCos(a), 12 + 5.2 * qSin(a)), QPointF(12 + 8.5 * qCos(a), 12 + 8.5 * qSin(a))); }
+    } else if (name == "help") {
+        p.drawEllipse(QRectF(4, 4, 16, 16)); p.drawText(QRectF(4, 3, 16, 18), Qt::AlignCenter, "?");
+    } else if (name == "sidebar") {
+        p.drawRoundedRect(QRectF(3, 4, 18, 16), 2, 2); p.drawLine(9, 4, 9, 20);
+    } else if (name == "back" || name == "forward") {
+        const bool back = name == "back";
+        p.drawLine(back ? 19 : 5, 12, back ? 5 : 19, 12);
+        p.drawLine(back ? 5 : 19, 12, back ? 11 : 13, 6);
+        p.drawLine(back ? 5 : 19, 12, back ? 11 : 13, 18);
+    } else if (name == "reload") {
+        p.drawArc(QRectF(4, 4, 16, 16), 35 * 16, 285 * 16);
+        p.drawLine(16, 4, 20, 5); p.drawLine(20, 5, 19, 9);
+    } else if (name == "split") {
+        p.drawRoundedRect(QRectF(3, 4, 18, 16), 2, 2); p.drawLine(12, 4, 12, 20);
+    } else if (name == "warning") {
+        path.moveTo(12, 3); path.lineTo(21, 20); path.lineTo(3, 20); path.closeSubpath();
+        p.drawPath(path);
+        p.drawLine(12, 9, 12, 14);
+        p.drawPoint(12, 17);
+    } else if (name == "page") {
+        p.drawRoundedRect(QRectF(5, 3.5, 14, 17), 2.2, 2.2);
+        p.drawLine(8, 8, 16, 8);
+        p.drawLine(8, 12, 15, 12);
+        p.drawLine(8, 16, 13, 16);
+    } else if (name == "private") {
+        path.moveTo(2.5, 12); path.quadTo(12, 2, 21.5, 12); path.quadTo(12, 22, 2.5, 12); p.drawPath(path);
+        p.drawEllipse(QRectF(9, 9, 6, 6));
+    } else if (name == "new") {
+        p.drawLine(12, 4, 12, 20); p.drawLine(4, 12, 20, 12);
+    }
+    return QIcon(pixmap);
+}
+
+QIcon makeFavoriteIcon(const QString &host)
+{
+    static const QStringList tones = {
+        "#526D91", "#655C88", "#3F7774", "#8A5D6A",
+        "#647D8F", "#806D55", "#536F79", "#755B7D"
+    };
+    const int tone = static_cast<int>(qHash(host.toLower()) % static_cast<uint>(tones.size()));
+    QPixmap pixmap(40, 40);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(tones.at(tone)));
+    painter.drawRoundedRect(QRectF(1, 1, 38, 38), 12, 12);
+    QFont font = painter.font();
+    font.setBold(true);
+    font.setPixelSize(17);
+    painter.setFont(font);
+    painter.setPen(QColor("#ffffff"));
+    const QString letter = host.trimmed().isEmpty() ? QString("?") : host.left(1).toUpper();
+    painter.drawText(pixmap.rect(), Qt::AlignCenter, letter);
+    return QIcon(pixmap);
+}
+
+class SlashNotesEditor final : public QTextEdit
+{
+public:
+    using CommandHandler = std::function<void(const QString &)>;
+    explicit SlashNotesEditor(QWidget *parent = nullptr) : QTextEdit(parent) {}
+    void setCommandHandler(CommandHandler handler) { m_handler = std::move(handler); }
+
+protected:
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::LeftButton) {
+            const QTextCursor hit = cursorForPosition(event->pos());
+            const QString line = hit.block().text();
+            if ((line.startsWith(QString::fromUtf8("☐ ")) ||
+                 line.startsWith(QString::fromUtf8("☑ "))) && hit.positionInBlock() <= 2) {
+                toggleTodo(hit.block());
+                event->accept();
+                return;
+            }
+        }
+        QTextEdit::mousePressEvent(event);
+    }
+
+    void keyPressEvent(QKeyEvent *event) override
+    {
+        const QTextCursor current = textCursor();
+        const QString line = current.block().text();
+        if (event->key() == Qt::Key_Space && current.positionInBlock() <= 2 &&
+            (line.startsWith(QString::fromUtf8("☐ ")) ||
+             line.startsWith(QString::fromUtf8("☑ ")))) {
+            toggleTodo(current.block());
+            event->accept();
+            return;
+        }
+        if (event->key() == Qt::Key_Slash && current.block().text().trimmed().isEmpty()) {
+            QMenu menu(this);
+            const QList<QPair<QString,QString>> commands = {
+                {"Text","text"},{"Heading 1","h1"},{"Heading 2","h2"},{"Heading 3","h3"},
+                {"Bulleted list","bullets"},{"Numbered list","numbers"},{"To-do item","todo"},
+                {"Quote","quote"},{"Code block","code"},{"Callout","callout"},{"Table","table"},{"Divider","divider"}
+            };
+            for (const auto &entry : commands) {
+                QAction *action = menu.addAction(entry.first);
+                action->setData(entry.second);
+            }
+            QAction *chosen = menu.exec(mapToGlobal(cursorRect().bottomRight()));
+            if (chosen && m_handler) m_handler(chosen->data().toString());
+            event->accept();
+            return;
+        }
+        QTextEdit::keyPressEvent(event);
+    }
+
+private:
+    void toggleTodo(const QTextBlock &block)
+    {
+        const QString line = block.text();
+        if (!line.startsWith(QString::fromUtf8("☐ ")) &&
+            !line.startsWith(QString::fromUtf8("☑ "))) return;
+        QTextCursor cursor(block);
+        cursor.beginEditBlock();
+        cursor.movePosition(QTextCursor::NextCharacter, QTextCursor::KeepAnchor);
+        cursor.insertText(line.startsWith(QString::fromUtf8("☐ "))
+            ? QString::fromUtf8("☑") : QString::fromUtf8("☐"));
+        cursor.endEditBlock();
+        setTextCursor(cursor);
+    }
+
+    CommandHandler m_handler;
+};
+
+class WindowDragArea final : public QWidget
+{
+public:
+    explicit WindowDragArea(QMainWindow *window, QWidget *parent = nullptr)
+        : QWidget(parent), m_window(window)
+    {
+        setCursor(Qt::ArrowCursor);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        setMinimumHeight(34);
+    }
+protected:
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::LeftButton && m_window && m_window->windowHandle())
+            m_window->windowHandle()->startSystemMove();
+        QWidget::mousePressEvent(event);
+    }
+    void mouseDoubleClickEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::LeftButton && m_window) {
+            if (m_window->isMaximized()) m_window->showNormal();
+            else m_window->showMaximized();
+            event->accept();
+            return;
+        }
+        QWidget::mouseDoubleClickEvent(event);
+    }
+private:
+    QMainWindow *m_window = nullptr;
+};
+
 QString newTabHtml(bool dark, const QString &searchEngine)
 {
-    const QString background = dark ? "#111318" : "#f5f6f8";
-    const QString foreground = dark ? "#f2f3f5" : "#20232a";
-    const QString muted = dark ? "#9298a5" : "#6c7280";
+    const QString background = dark ? "#17151d" : "#f5f3f8";
+    const QString foreground = dark ? "#f5f2f8" : "#282432";
+    const QString muted = dark ? "#a9a2b2" : "#777181";
+    const QString border = dark ? "#393442" : "#e2dce9";
+    const QString surface = dark ? "#211e29" : "#ffffff";
     QString shortcuts;
     QSettings settings;
     const QVariantList links = settings.value("home/shortcuts").toList();
@@ -189,26 +435,56 @@ QString newTabHtml(bool dark, const QString &searchEngine)
         if (!url.isValid() || (url.scheme() != "https" && url.scheme() != "http")) continue;
         const QString safeUrl = url.toString(QUrl::FullyEncoded).toHtmlEscaped();
         const QString safeTitle = link.value("title").toString().toHtmlEscaped();
-        shortcuts += QString("<a class='shortcut' href='%1'>%2</a>").arg(safeUrl, safeTitle);
+        shortcuts += QString("<a class='shortcut' href='%1'><span class='shortcut-mark'>↗</span><span>%2</span></a>").arg(safeUrl, safeTitle);
     }
-    return QString(R"(
+    QString searchEndpoint = "https://www.google.com/search";
+    if (searchEngine == "Bing") searchEndpoint = "https://www.bing.com/search";
+    else if (searchEngine == "DuckDuckGo") searchEndpoint = "https://duckduckgo.com/";
+    else if (searchEngine == "Brave Search") searchEndpoint = "https://search.brave.com/search";
+    return QString(R"HTML(
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <style>
-*{box-sizing:border-box}body{margin:0;background:%1;color:%2;font:15px 'Segoe UI',sans-serif;min-height:100vh;display:grid;place-items:center}
-main{width:min(760px,88vw);margin-top:-7vh}.mark{font-size:13px;letter-spacing:.34em;color:%3;font-weight:700}
-h1{font-size:42px;letter-spacing:-.055em;margin:15px 0 8px;font-weight:650}
-p{color:%3;margin:0 0 30px}.hint{font-size:12px;margin-top:24px}
-.links{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}.shortcut{display:inline-block;padding:12px 16px;border:1px solid %4;border-radius:12px;color:%2;text-decoration:none;background:%5}.shortcut:hover{filter:brightness(1.1)}
-</style></head><body><main><div class="mark">A R C A N E</div><h1>A quieter way to browse.</h1><p>Your space on the web starts here.</p><div class="links">%6</div><div class="hint">Search with %7 from the address bar · Ctrl + L</div></main></body></html>
-)").arg(background, foreground, muted, dark ? "#303540" : "#dfe2e8",
-       dark ? "#20232b" : "#ffffff", shortcuts).arg(searchEngine.toHtmlEscaped());
+:root{color-scheme:%8}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:%1;color:%2;font:14px 'Segoe UI',sans-serif;display:grid;place-items:center;overflow:hidden}
+body:before{content:'';position:fixed;width:660px;height:660px;left:50%;top:44%;transform:translate(-50%,-50%);background:radial-gradient(circle,%9 0,transparent 68%);pointer-events:none;opacity:.8}
+main{position:relative;width:min(720px,86vw);margin-top:-3vh}.eyebrow{font-size:11px;font-weight:700;letter-spacing:.25em;text-transform:uppercase;color:%3;display:flex;align-items:center;gap:10px}.eyebrow:before{content:'';width:7px;height:7px;border-radius:50%;background:#c69af4;box-shadow:0 0 16px #c69af4}
+h1{font-size:44px;line-height:1.08;letter-spacing:-.055em;margin:20px 0 10px;font-weight:650}p{color:%3;font-size:15px;margin:0 0 34px}
+.search{height:58px;display:flex;align-items:center;padding:0 18px;border:1px solid %4;border-radius:17px;background:%5;box-shadow:0 12px 42px rgba(0,0,0,.10);gap:13px}
+.search span{font-size:19px;color:%3}.search input{border:0;outline:0;background:transparent;color:%2;flex:1;font:15px 'Segoe UI',sans-serif;min-width:0}.search input::placeholder{color:%3}.search kbd{font:11px 'Segoe UI',sans-serif;color:%3;border:1px solid %4;border-radius:6px;padding:4px 7px}
+.section{display:flex;align-items:center;justify-content:space-between;margin:36px 2px 13px}.section strong{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:%3}.section small{font-size:11px;color:%3}
+.links{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}.shortcut{min-height:56px;display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid %4;border-radius:13px;background:%5;color:%2;text-decoration:none;font-size:13px;transition:transform .18s ease,border-color .18s ease,background .18s ease}.shortcut:hover{transform:translateY(-2px);border-color:#a98acb;background:%10}.shortcut-mark{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;background:%11;color:%12;font-size:14px}
+.footer{margin-top:34px;color:%3;font-size:11px;display:flex;justify-content:space-between}.footer span{opacity:.9}
+@media(max-width:600px){h1{font-size:34px}.links{grid-template-columns:repeat(2,minmax(0,1fr))}.footer{display:none}}
+</style></head><body><main>
+<div class="eyebrow">ARCANE · YOUR BROWSER</div><h1>A little more room<br>to think.</h1><p>Your tabs, spaces and ideas — right where you left them.</p>
+<form class="search" action="%7" method="get"><span>⌕</span><input name="q" autofocus autocomplete="off" placeholder="Search the web or enter an address"><kbd>ENTER ↵</kbd></form>
+<div class="section"><strong>Quick links</strong><small>Pick up where you left off</small></div><div class="links">%6</div>
+<div class="footer"><span>Private by design. Yours by default.</span><span>Ctrl + L · Focus address bar</span></div>
+</main></body></html>
+)HTML").arg(background).arg(foreground).arg(muted).arg(border).arg(surface).arg(shortcuts)
+        .arg(searchEndpoint.toHtmlEscaped()).arg(dark ? "dark" : "light")
+        .arg(dark ? "rgba(153,113,190,.17)" : "rgba(180,145,210,.16)")
+        .arg(dark ? "#292431" : "#f8f5fb").arg(dark ? "#33283e" : "#f0e9f7")
+        .arg(dark ? "#d7b8f4" : "#765391");
 }
 }
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
-    resize(1440, 900);
-    setMinimumSize(900, 600);
+    setWindowFlags(Qt::Window | Qt::FramelessWindowHint);
+    if (QScreen *screen = QApplication::primaryScreen()) {
+        const QRect available = screen->availableGeometry();
+        const int minWidth = qMax(760, qMin(980, available.width() - 24));
+        const int minHeight = qMax(560, qMin(640, available.height() - 24));
+        setMinimumSize(minWidth, minHeight);
+        const int width = qBound(minWidth, qMin(1440, available.width() - 24), 1440);
+        const int height = qBound(minHeight, qMin(900, available.height() - 24), 900);
+        resize(width, height);
+        move(available.center() - QPoint(width / 2, height / 2));
+    } else {
+        setMinimumSize(980, 640);
+        resize(1200, 800);
+    }
+    setWindowIcon(QIcon(":/assets/arcane.png"));
     QSettings appearanceSettings;
     m_themeMode = appearanceSettings.value("appearance/mode", "Dark").toString();
     m_darkTheme = m_themeMode == "System"
@@ -249,33 +525,95 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 void MainWindow::buildInterface()
 {
     m_central = new QWidget(this);
-    auto *root = new QHBoxLayout(m_central);
+    auto *root = new QVBoxLayout(m_central);
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
 
-    m_sidebar = new QWidget(m_central);
-    m_sidebar->setObjectName("sidebar");
-    m_sidebar->setMinimumWidth(224);
-    m_sidebar->setMaximumWidth(224);
-    auto *side = new QVBoxLayout(m_sidebar);
-    side->setContentsMargins(16, 20, 12, 16);
-    side->setSpacing(10);
+    auto *titleBar = new QWidget(m_central);
+    titleBar->setObjectName("windowTitleBar");
+    titleBar->setFixedHeight(38);
+    auto *titleLayout = new QHBoxLayout(titleBar);
+    titleLayout->setContentsMargins(14, 0, 7, 0);
+    titleLayout->setSpacing(8);
+    auto *titleIcon = new QLabel(titleBar);
+    titleIcon->setObjectName("windowTitleIcon");
+    titleIcon->setFixedSize(20, 20);
+    titleIcon->setPixmap(QIcon(":/assets/arcane.png").pixmap(QSize(20, 20)));
+    titleLayout->addWidget(titleIcon);
+    auto *titleBrand = new QLabel("ARCANE", titleBar);
+    titleBrand->setObjectName("windowTitleBrand");
+    titleLayout->addWidget(titleBrand);
+    auto *dragArea = new WindowDragArea(this, titleBar);
+    titleLayout->addWidget(dragArea, 1);
+    auto makeWindowButton = [titleBar](QStyle::StandardPixmap standardIcon, const QString &name) {
+        auto *button = new QToolButton(titleBar);
+        button->setObjectName(name);
+        button->setIcon(titleBar->style()->standardIcon(standardIcon));
+        button->setIconSize(QSize(11, 11));
+        button->setFixedSize(42, 30);
+        button->setFocusPolicy(Qt::NoFocus);
+        button->setCursor(Qt::PointingHandCursor);
+        return button;
+    };
+    auto *minimizeButton = makeWindowButton(QStyle::SP_TitleBarMinButton, "windowMinimize");
+    auto *maximizeButton = makeWindowButton(QStyle::SP_TitleBarMaxButton, "windowMaximize");
+    auto *closeButton = makeWindowButton(QStyle::SP_TitleBarCloseButton, "windowClose");
+    titleLayout->addWidget(minimizeButton);
+    titleLayout->addWidget(maximizeButton);
+    titleLayout->addWidget(closeButton);
+    connect(minimizeButton, &QToolButton::clicked, this, &QWidget::showMinimized);
+    connect(maximizeButton, &QToolButton::clicked, this, [this] {
+        if (isMaximized()) showNormal();
+        else showMaximized();
+    });
+    connect(closeButton, &QToolButton::clicked, this, &QWidget::close);
+    root->addWidget(titleBar);
 
-    auto *brand = new QPushButton("◈   ARCANE", m_sidebar);
+    auto *body = new QWidget(m_central);
+    auto *bodyLayout = new QHBoxLayout(body);
+    bodyLayout->setContentsMargins(0, 0, 0, 0);
+    bodyLayout->setSpacing(0);
+
+    m_sidebar = new QWidget(body);
+    m_sidebar->setObjectName("sidebar");
+    m_sidebar->setMinimumWidth(252);
+    m_sidebar->setMaximumWidth(252);
+    auto *sidebarRoot = new QVBoxLayout(m_sidebar);
+    sidebarRoot->setContentsMargins(0, 0, 0, 0);
+    sidebarRoot->setSpacing(0);
+    auto *sidebarScroll = new QScrollArea(m_sidebar);
+    sidebarScroll->setObjectName("sidebarScroll");
+    sidebarScroll->setWidgetResizable(true);
+    sidebarScroll->setFrameShape(QFrame::NoFrame);
+    sidebarScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    sidebarScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    auto *sidebarContent = new QWidget;
+    sidebarContent->setObjectName("sidebarContent");
+    auto *side = new QVBoxLayout(sidebarContent);
+    side->setContentsMargins(16, 20, 12, 16);
+    side->setSpacing(8);
+    sidebarScroll->setWidget(sidebarContent);
+    sidebarRoot->addWidget(sidebarScroll);
+
+    auto *brand = new QPushButton("ARCANE", sidebarContent);
     brand->setObjectName("brand");
+    brand->setIcon(QIcon(":/assets/arcane.png"));
+    brand->setIconSize(QSize(30, 30));
     brand->setCursor(Qt::PointingHandCursor);
     side->addWidget(brand);
 
-    auto *newTabButton = new QPushButton("+   New tab", m_sidebar);
+    auto *newTabButton = new QPushButton("New tab", sidebarContent);
     newTabButton->setObjectName("sideAction");
+    newTabButton->setIcon(makeSidebarIcon("new"));
+    newTabButton->setIconSize(QSize(17, 17));
     connect(newTabButton, &QPushButton::clicked, this, [this] { addTab(); });
     side->addWidget(newTabButton);
 
-    auto *workspaceLabel = new QPushButton("WORKSPACE", m_sidebar);
+    auto *workspaceLabel = new QPushButton("WORKSPACE", sidebarContent);
     workspaceLabel->setObjectName("sectionLabel");
     workspaceLabel->setEnabled(false);
     side->addWidget(workspaceLabel);
-    m_workspaceSelector = new QComboBox(m_sidebar);
+    m_workspaceSelector = new QComboBox(sidebarContent);
     m_workspaceSelector->setObjectName("workspaceSelector");
     QSettings workspaceSettings;
     QStringList workspaces = workspaceSettings.value("browser/workspaces").toStringList();
@@ -285,14 +623,94 @@ void MainWindow::buildInterface()
     m_workspaceSelector->addItems(workspaces);
     m_workspaceSelector->setCurrentText(m_currentWorkspace);
     side->addWidget(m_workspaceSelector);
-    auto *addWorkspace = new QPushButton("Manage workspaces", m_sidebar);
+    auto *addWorkspace = new QPushButton("Manage workspaces", sidebarContent);
     addWorkspace->setObjectName("navItem");
     side->addWidget(addWorkspace);
     connect(addWorkspace, &QPushButton::clicked, this, &MainWindow::manageWorkspaces);
 
-    auto *home = new QPushButton("⌂   Home", m_sidebar);
-    auto *notes = new QPushButton("▤   Notes", m_sidebar);
-    auto *bookmarks = new QPushButton("☆   Bookmarks", m_sidebar);
+    auto *favoritesHeader = new QHBoxLayout();
+    auto *favoritesLabel = new QLabel("FAVORITES", sidebarContent);
+    favoritesLabel->setObjectName("sectionLabel");
+    favoritesHeader->addWidget(favoritesLabel);
+    favoritesHeader->addStretch();
+    auto *editFavorites = new QToolButton(sidebarContent);
+    editFavorites->setObjectName("favoriteMoreButton");
+    editFavorites->setText("···");
+    editFavorites->setToolTip("Manage favorites");
+    editFavorites->setCursor(Qt::PointingHandCursor);
+    favoritesHeader->addWidget(editFavorites);
+    side->addLayout(favoritesHeader);
+    connect(editFavorites, &QToolButton::clicked, this, &MainWindow::customizeHomePage);
+
+    m_sidebarFavorites = new QWidget(sidebarContent);
+    m_sidebarFavorites->setObjectName("favoritePanel");
+    auto *favoriteGrid = new QGridLayout(m_sidebarFavorites);
+    favoriteGrid->setContentsMargins(1, 0, 1, 0);
+    favoriteGrid->setHorizontalSpacing(7);
+    favoriteGrid->setVerticalSpacing(7);
+    side->addWidget(m_sidebarFavorites);
+    syncSidebarFavorites();
+
+    auto *tabsLabel = new QLabel("TABS", sidebarContent);
+    tabsLabel->setObjectName("sectionLabel");
+    side->addWidget(tabsLabel);
+    m_sidebarTabList = new QListWidget(sidebarContent);
+    m_sidebarTabList->setObjectName("sidebarTabs");
+    m_sidebarTabList->setFrameShape(QFrame::NoFrame);
+    m_sidebarTabList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_sidebarTabList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    m_sidebarTabList->setContextMenuPolicy(Qt::CustomContextMenu);
+    side->addWidget(m_sidebarTabList, 1);
+    connect(m_sidebarTabList, &QListWidget::currentRowChanged, this, [this](int row) {
+        if (!m_sidebarTabList || row < 0) return;
+        const auto *item = m_sidebarTabList->item(row);
+        if (!item) return;
+        const QVariant target = item->data(Qt::UserRole);
+        if (!target.isValid()) return;
+        const int tabIndex = target.toInt();
+        if (tabIndex >= 0 && tabIndex < m_tabs->count())
+            m_tabs->setCurrentIndex(tabIndex);
+    });
+    connect(m_sidebarTabList, &QListWidget::customContextMenuRequested, this, [this](const QPoint &position) {
+        auto *item = m_sidebarTabList->itemAt(position);
+        if (!item) return;
+        const int index = item->data(Qt::UserRole).toInt();
+        QWidget *page = m_tabs->widget(index);
+        if (!page) return;
+        m_tabs->setCurrentIndex(index);
+        QMenu menu(this);
+        QAction *pin = menu.addAction(page->property("pinned").toBool() ? "Unpin tab" : "Pin tab");
+        QAction *duplicate = menu.addAction("Duplicate tab");
+        menu.addSeparator();
+        QAction *close = menu.addAction("Close tab");
+        QAction *chosen = menu.exec(m_sidebarTabList->mapToGlobal(position));
+        if (chosen == pin) {
+            page->setProperty("pinned", !page->property("pinned").toBool());
+            syncSidebarTabs();
+        } else if (chosen == duplicate) {
+            const auto views = page->findChildren<QWebEngineView *>();
+            if (!views.isEmpty()) addTab(views.first()->url(), page->property("privateMode").toBool());
+        } else if (chosen == close) {
+            const auto views = page->findChildren<QWebEngineView *>();
+            if (!views.isEmpty() && !page->property("privateMode").toBool()) {
+                m_closedTabs.prepend(qMakePair(views.first()->url(), m_tabs->tabText(index)));
+                if (m_closedTabs.size() > 10) m_closedTabs.removeLast();
+            }
+            m_tabs->removeTab(index);
+            page->deleteLater();
+            cleanupPrivateSession();
+            if (m_tabs->count() == 0) addTab();
+            syncSidebarTabs();
+        }
+    });
+
+    auto *home = new QPushButton("Home", sidebarContent);
+    auto *notes = new QPushButton("Notes", sidebarContent);
+    auto *bookmarks = new QPushButton("Bookmarks", sidebarContent);
+    home->setIcon(makeSidebarIcon("home"));
+    notes->setIcon(makeSidebarIcon("note"));
+    bookmarks->setIcon(makeSidebarIcon("bookmark"));
+    for (auto *button : {home, notes, bookmarks}) button->setIconSize(QSize(17, 17));
     for (auto *button : {home, notes, bookmarks}) {
         button->setObjectName("navItem");
         side->addWidget(button);
@@ -300,50 +718,68 @@ void MainWindow::buildInterface()
     connect(home, &QPushButton::clicked, this, [this] { addTab(); });
     connect(notes, &QPushButton::clicked, this, &MainWindow::showNotesManager);
     connect(bookmarks, &QPushButton::clicked, this, &MainWindow::showBookmarksManager);
-    auto *history = new QPushButton("◷   History", m_sidebar);
+    auto *history = new QPushButton("History", sidebarContent);
+    history->setIcon(makeSidebarIcon("history"));
+    history->setIconSize(QSize(17, 17));
     history->setObjectName("navItem");
     side->insertWidget(side->indexOf(home) + 3, history);
     connect(history, &QPushButton::clicked, this, &MainWindow::showHistoryManager);
-    auto *downloads = new QPushButton("↓   Downloads", m_sidebar);
+    auto *downloads = new QPushButton("Downloads", sidebarContent);
+    downloads->setIcon(makeSidebarIcon("download"));
+    downloads->setIconSize(QSize(17, 17));
     downloads->setObjectName("navItem");
     side->addWidget(downloads);
     connect(downloads, &QPushButton::clicked, this, &MainWindow::showDownloadsManager);
-    auto *import = new QPushButton("⇧   Import browser data", m_sidebar);
+    auto *import = new QPushButton("Import browser data", sidebarContent);
+    import->setIcon(makeSidebarIcon("import"));
+    import->setIconSize(QSize(17, 17));
     import->setObjectName("navItem");
     side->addWidget(import);
     connect(import, &QPushButton::clicked, this, &MainWindow::importBrowserData);
-    auto *permissions = new QPushButton("♙   Site permissions", m_sidebar);
+    auto *permissions = new QPushButton("Site permissions", sidebarContent);
+    permissions->setIcon(makeSidebarIcon("shield"));
+    permissions->setIconSize(QSize(17, 17));
     permissions->setObjectName("navItem");
     side->addWidget(permissions);
     connect(permissions, &QPushButton::clicked, this, &MainWindow::manageSitePermissions);
     side->addStretch();
 
-    auto *theme = new QPushButton("◐   Toggle appearance", m_sidebar);
+    auto *theme = new QPushButton("Toggle appearance", sidebarContent);
+    theme->setIcon(makeSidebarIcon("appearance"));
+    theme->setIconSize(QSize(17, 17));
     theme->setObjectName("navItem");
     connect(theme, &QPushButton::clicked, this, [this] {
         const QStringList modes = {"Dark", "Light", "System"};
         const int current = modes.indexOf(m_themeMode);
         setThemeMode(modes[(current + 1) % modes.size()]);
     });
-    auto *homeSettings = new QPushButton("✦   Customize home", m_sidebar);
+    auto *homeSettings = new QPushButton("Customize home", sidebarContent);
+    homeSettings->setIcon(makeSidebarIcon("sparkles"));
+    homeSettings->setIconSize(QSize(17, 17));
     homeSettings->setObjectName("navItem");
     side->addWidget(homeSettings);
     connect(homeSettings, &QPushButton::clicked, this, &MainWindow::customizeHomePage);
-    auto *browserSettings = new QPushButton("⚙   Browser settings", m_sidebar);
+    auto *browserSettings = new QPushButton("Browser settings", sidebarContent);
+    browserSettings->setIcon(makeSidebarIcon("settings"));
+    browserSettings->setIconSize(QSize(17, 17));
     browserSettings->setObjectName("navItem");
     side->addWidget(browserSettings);
     connect(browserSettings, &QPushButton::clicked, this, &MainWindow::manageBrowserSettings);
-    auto *privacy = new QPushButton("⚑   Privacy settings", m_sidebar);
+    auto *privacy = new QPushButton("Privacy settings", sidebarContent);
+    privacy->setIcon(makeSidebarIcon("privacy"));
+    privacy->setIconSize(QSize(17, 17));
     privacy->setObjectName("navItem");
     side->addWidget(privacy);
     connect(privacy, &QPushButton::clicked, this, &MainWindow::showPrivacySettings);
-    auto *help = new QPushButton("?   Replay introduction", m_sidebar);
+    auto *help = new QPushButton("Replay introduction", sidebarContent);
+    help->setIcon(makeSidebarIcon("help"));
+    help->setIconSize(QSize(17, 17));
     help->setObjectName("navItem");
     side->addWidget(help);
     connect(help, &QPushButton::clicked, this, [this] { showFirstRunTutorial(true); });
     side->addWidget(theme);
 
-    auto *content = new QWidget(m_central);
+    auto *content = new QWidget(body);
     auto *contentLayout = new QVBoxLayout(content);
     contentLayout->setContentsMargins(12, 10, 12, 0);
     contentLayout->setSpacing(8);
@@ -353,31 +789,52 @@ void MainWindow::buildInterface()
     bar->setContentsMargins(0, 0, 0, 0);
     bar->setSpacing(7);
 
-    auto makeTool = [toolbar, bar](const QString &label, const QString &name) {
+    auto makeTool = [toolbar, bar](const QString &glyph, const QString &name) {
         auto *button = new QToolButton(toolbar);
-        button->setText(label);
+        button->setIcon(makeSidebarIcon(glyph));
+        button->setIconSize(QSize(18, 18));
+        button->setToolButtonStyle(Qt::ToolButtonIconOnly);
         button->setObjectName(name);
+        button->setToolTip(glyph.left(1).toUpper() + glyph.mid(1));
         button->setCursor(Qt::PointingHandCursor);
-        button->setFixedSize(34, 32);
+        button->setFixedSize(36, 34);
         bar->addWidget(button);
         return button;
     };
-    auto *sidebarToggle = makeTool("☰", "chromeButton");
-    auto *back = makeTool("←", "chromeButton");
-    auto *forward = makeTool("→", "chromeButton");
-    auto *reload = makeTool("↻", "chromeButton");
+    auto *sidebarToggle = makeTool("sidebar", "chromeButton");
+    auto *back = makeTool("back", "chromeButton");
+    auto *forward = makeTool("forward", "chromeButton");
+    auto *reload = makeTool("reload", "chromeButton");
+    m_securityIndicator = makeTool("shield", "securityIndicator");
+    m_securityIndicator->setToolTip("Connection security");
+    connect(m_securityIndicator, &QToolButton::clicked, this, [this] {
+        QWebEngineView *view = currentView();
+        if (!view) return;
+        const QUrl url = view->url();
+        if (url.scheme() == "https") {
+            QMessageBox::information(this, "Secure connection",
+                url.host() + " uses HTTPS. Traffic is encrypted between ARCANE and the website. "
+                "HTTPS does not guarantee that a website itself is trustworthy.");
+        } else if (url.scheme() == "http") {
+            QMessageBox::warning(this, "Not secure",
+                url.host() + " uses HTTP. Traffic is not encrypted in transit.");
+        } else {
+            QMessageBox::information(this, "ARCANE page",
+                "This is an internal ARCANE page, not an external website.");
+        }
+    });
     m_address = new QLineEdit(toolbar);
     m_address->setObjectName("addressBar");
     m_address->setPlaceholderText(QString("Search %1 or enter an address").arg(m_searchEngine));
     m_address->setClearButtonEnabled(true);
     bar->addWidget(m_address, 1);
-    auto *split = makeTool("◫", "chromeButton");
+    auto *split = makeTool("split", "chromeButton");
     split->setToolTip("Toggle Split View (Ctrl+Shift+\\)");
     connect(split, &QToolButton::clicked, this, &MainWindow::toggleSplitView);
-    auto *privateTab = makeTool("◉", "chromeButton");
+    auto *privateTab = makeTool("private", "chromeButton");
     privateTab->setToolTip("New private tab");
     connect(privateTab, &QToolButton::clicked, this, &MainWindow::addPrivateTab);
-    auto *newTab = makeTool("+", "chromeButton");
+    auto *newTab = makeTool("new", "chromeButton");
     connect(sidebarToggle, &QToolButton::clicked, this, &MainWindow::toggleSidebar);
     connect(back, &QToolButton::clicked, this, [this] { if (currentView()) currentView()->back(); });
     connect(forward, &QToolButton::clicked, this, [this] { if (currentView()) currentView()->forward(); });
@@ -386,7 +843,8 @@ void MainWindow::buildInterface()
     connect(m_address, &QLineEdit::returnPressed, this, &MainWindow::navigateCurrentTab);
     contentLayout->addWidget(toolbar);
 
-    m_tabs = new QTabWidget(content);
+    m_contentStack = new QStackedWidget(content);
+    m_tabs = new QTabWidget(m_contentStack);
     m_tabs->setObjectName("browserTabs");
     m_tabs->setDocumentMode(true);
     m_tabs->setMovable(true);
@@ -462,12 +920,24 @@ void MainWindow::buildInterface()
         cleanupPrivateSession();
         if (m_tabs->count() == 0) addTab();
     });
-    connect(m_tabs, &QTabWidget::currentChanged, this, [this] { updateAddressBar(); applyMemoryPolicy(); });
-    connect(m_workspaceSelector, &QComboBox::currentTextChanged, this, &MainWindow::switchWorkspace);
-    contentLayout->addWidget(m_tabs, 1);
+    m_tabs->tabBar()->hide();
+    connect(m_tabs, &QTabWidget::currentChanged, this, [this] { updateAddressBar(); applyMemoryPolicy(); syncSidebarTabs(); });
+    connect(m_workspaceSelector, &QComboBox::currentTextChanged, this, [this](const QString &name) { switchWorkspace(name); syncSidebarTabs(); });
+    m_contentStack->addWidget(m_tabs);
+    m_notesPage = new QWidget(m_contentStack);
+    m_contentStack->addWidget(m_notesPage);
+    m_settingsPage = new QWidget(m_contentStack);
+    m_contentStack->addWidget(m_settingsPage);
+    m_tutorialPage = new QWidget(m_contentStack);
+    m_contentStack->addWidget(m_tutorialPage);
+    contentLayout->addWidget(m_contentStack, 1);
+    buildNotesWorkspace(m_notesPage);
+    buildSettingsWorkspace(m_settingsPage);
+    buildTutorialWorkspace(m_tutorialPage);
 
-    root->addWidget(m_sidebar);
-    root->addWidget(content, 1);
+    bodyLayout->addWidget(m_sidebar);
+    bodyLayout->addWidget(content, 1);
+    root->addWidget(body, 1);
     setCentralWidget(m_central);
 
     auto shortcut = [this](const QKeySequence &sequence, auto callback) {
@@ -601,6 +1071,39 @@ bool MainWindow::restoreSession()
     return m_tabs->count() > 0;
 }
 
+bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, qintptr *result)
+{
+#ifdef Q_OS_WIN
+    if (eventType == "windows_generic_MSG" || eventType == "windows_dispatcher_MSG") {
+        auto *msg = static_cast<MSG *>(message);
+        if (msg && msg->message == WM_NCHITTEST) {
+            RECT rect{};
+            const HWND hwnd = reinterpret_cast<HWND>(winId());
+            if (GetWindowRect(hwnd, &rect)) {
+                const int border = GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER);
+                const int x = GET_X_LPARAM(msg->lParam);
+                const int y = GET_Y_LPARAM(msg->lParam);
+                const bool left = x >= rect.left && x < rect.left + border;
+                const bool right = x < rect.right && x >= rect.right - border;
+                const bool top = y >= rect.top && y < rect.top + border;
+                const bool bottom = y < rect.bottom && y >= rect.bottom - border;
+                if (top && left) *result = HTTOPLEFT;
+                else if (top && right) *result = HTTOPRIGHT;
+                else if (bottom && left) *result = HTBOTTOMLEFT;
+                else if (bottom && right) *result = HTBOTTOMRIGHT;
+                else if (left) *result = HTLEFT;
+                else if (right) *result = HTRIGHT;
+                else if (top) *result = HTTOP;
+                else if (bottom) *result = HTBOTTOM;
+                else return QMainWindow::nativeEvent(eventType, message, result);
+                return true;
+            }
+        }
+    }
+#endif
+    return QMainWindow::nativeEvent(eventType, message, result);
+}
+
 void MainWindow::closeEvent(QCloseEvent *event)
 {
     saveSession();
@@ -712,7 +1215,7 @@ void MainWindow::applyMemoryPolicy()
             const bool selectedTab = (i == m_tabs->currentIndex());
             // Qt's recommendation protects audible/media pages from being
             // frozen while a call or playback is active in a background tab.
-            const bool mediaNeedsPage = view->page()->property("keepActiveForMedia").toBool() ||
+            const bool mediaNeedsPage =
                 view->page()->recommendedState() == QWebEnginePage::LifecycleState::Active;
             const auto target = (selectedTab || mediaNeedsPage)
                 ? QWebEnginePage::LifecycleState::Active
@@ -801,10 +1304,6 @@ void MainWindow::toggleSplitView()
                 granted = prompt.clickedButton() == allow;
                 if (!privateMode) permissionSettings.setValue(decisionKey, granted);
             }
-            if (granted && (feature == QWebEnginePage::MediaAudioCapture ||
-                feature == QWebEnginePage::MediaVideoCapture ||
-                feature == QWebEnginePage::MediaAudioVideoCapture))
-                webPage->setProperty("keepActiveForMedia", true);
             webPage->setFeaturePermission(origin, feature,
                 granted ? QWebEnginePage::PermissionGrantedByUser : QWebEnginePage::PermissionDeniedByUser);
         });
@@ -900,10 +1399,6 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
                 granted = prompt.clickedButton() == allow;
                 if (!privateMode) permissionSettings.setValue(decisionKey, granted);
             }
-            if (granted && (feature == QWebEnginePage::MediaAudioCapture ||
-                feature == QWebEnginePage::MediaVideoCapture ||
-                feature == QWebEnginePage::MediaAudioVideoCapture))
-                webPage->setProperty("keepActiveForMedia", true);
             webPage->setFeaturePermission(origin, feature,
                 granted ? QWebEnginePage::PermissionGrantedByUser : QWebEnginePage::PermissionDeniedByUser);
         });
@@ -919,6 +1414,7 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
             const QString prefix = (view->parentWidget()->property("pinned").toBool() ? "◆ " : "") +
                 (isPrivate ? QString("◉ ") : QString());
             m_tabs->setTabText(index, prefix + tabTitle);
+            syncSidebarTabs();
         }
     });
     connect(view, &QWebEngineView::urlChanged, this, [this, view](const QUrl &url) {
@@ -933,6 +1429,9 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
     const int index = m_tabs->addTab(page, privateMode ? "◉ Private" : "New tab");
     m_tabs->tabBar()->setTabVisible(index, true);
     m_tabs->setCurrentIndex(index);
+    if (m_contentStack && m_contentStack->currentWidget() != m_tabs)
+        m_contentStack->setCurrentWidget(m_tabs);
+    syncSidebarTabs();
     if (url.scheme() == "arcane") {
         view->setHtml(newTabHtml(m_darkTheme, m_searchEngine), QUrl("arcane://newtab"));
     } else {
@@ -981,36 +1480,211 @@ void MainWindow::updateAddressBar()
     if (!currentView()) return;
     const QUrl url = currentView()->url();
     m_address->setText(url.scheme() == "arcane" ? QString() : url.toDisplayString());
+    if (m_securityIndicator) {
+        const bool secure = url.scheme() == "https";
+        const bool plainHttp = url.scheme() == "http";
+        m_securityIndicator->setIcon(makeSidebarIcon(
+            secure ? "shield" : (plainHttp ? "warning" : "page")));
+        m_securityIndicator->setToolTip(secure
+            ? "HTTPS connection — traffic is encrypted"
+            : (plainHttp ? "Not secure — HTTP traffic is unencrypted" : "Internal ARCANE page"));
+    }
 }
 
 void MainWindow::setTheme(bool dark)
 {
     m_darkTheme = dark;
-    const QString bg = dark ? "#17191f" : "#f4f5f7";
-    const QString panel = dark ? "#20232b" : "#ffffff";
-    const QString text = dark ? "#e8eaf0" : "#20232a";
-    const QString muted = dark ? "#9ba1ad" : "#737987";
-    const QString hover = dark ? "#2b303a" : "#e9ebef";
-    const QString border = dark ? "#303540" : "#dfe2e8";
-    qApp->setStyleSheet(QString(R"(
-QMainWindow,QWidget{background:%1;color:%3;font-family:'Segoe UI';font-size:13px}
-#sidebar{background:%2;border-right:1px solid %7}
-QPushButton,QToolButton{border:0;border-radius:8px;padding:8px 10px;text-align:left}
-QPushButton:hover,QToolButton:hover{background:%5}
-#brand{font-size:16px;font-weight:700;letter-spacing:2px;padding:10px 8px}
-#sideAction{background:%5;font-weight:600}
-#sectionLabel{color:%4;font-size:10px;letter-spacing:1.5px;padding:12px 8px 4px}
-#navItem{color:%4}
-#chromeButton{background:transparent;font-size:17px;padding:0}\n#splitDivider{background:%7;border:0}
-#addressBar{background:%2;border:1px solid %7;border-radius:10px;padding:8px 14px;color:%3;selection-background-color:#777}
+    ThemeDefinition theme = ThemeManager::load(m_currentWorkspace);
+    QSettings settings;
+    const QString workspaceKey = "themes/workspaces/" + QString::fromLatin1(QUrl::toPercentEncoding(m_currentWorkspace));
+    if (!settings.contains(workspaceKey) && settings.contains("appearance/mode"))
+        theme.appearance = m_themeMode;
+    const ThemePalette colors = ThemeManager::palette(theme, dark);
+    const QString window = colors.window;
+    const QString sidebar = colors.sidebar;
+    const QString surface = colors.surface;
+    const QString raised = colors.raised;
+    const QString text = colors.text;
+    const QString muted = colors.muted;
+    const QString hover = colors.hover;
+    const QString selected = colors.selected;
+    const QString border = colors.border;
+    const QString accent = colors.accent;
+
+    QString grainUrl;
+    if (theme.grain > 0) {
+        const QString textureDir = QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
+            .filePath("Theme");
+        QDir().mkpath(textureDir);
+        const QString texturePath = QDir(textureDir).filePath("grain.png");
+        QImage texture(64, 64, QImage::Format_ARGB32);
+        const int alpha = qBound(0, theme.grain * 2, 24);
+        for (int y = 0; y < texture.height(); ++y) {
+            for (int x = 0; x < texture.width(); ++x) {
+                const int value = QRandomGenerator::global()->bounded(110, 246);
+                texture.setPixelColor(x, y, QColor(value, value, value, alpha));
+            }
+        }
+        texture.save(texturePath, "PNG");
+        grainUrl = QUrl::fromLocalFile(texturePath).toString();
+    }
+
+    QString sheet = QString(R"(
+QMainWindow,QWidget{background:%1;color:%5;font-family:'Segoe UI Variable','Segoe UI';font-size:13px}
+#windowTitleBar{background:%2;border-bottom:1px solid %9}
+#windowTitleIcon{background:transparent}
+#windowTitleBrand{background:transparent;color:%5;font-size:11px;font-weight:750;letter-spacing:2px}
+QToolButton#windowMinimize,QToolButton#windowMaximize,QToolButton#windowClose{background:transparent;color:%4;border:0;border-radius:7px;padding:0}
+QToolButton#windowMinimize:hover,QToolButton#windowMaximize:hover{background:%7;color:%5}
+QToolButton#windowClose:hover{background:#d94b55;color:white}
+#sidebar{background:%2;border-right:1px solid %9}
+QScrollArea#sidebarScroll{background:transparent;border:0}
+QScrollArea#sidebarScroll QWidget#sidebarContent{background:transparent}
+#brand{font-size:14px;font-weight:750;letter-spacing:2px;padding:6px 5px 9px;text-align:left;background:transparent;color:%5}
+#brand:hover{background:transparent}
+#sideAction{background:%7;border:1px solid %9;border-radius:11px;font-weight:650;padding:10px 12px;color:%5}
+#sideAction:hover{background:%8;border-color:%10}
+#sectionLabel{background:transparent;border:0;color:%4;font-size:9px;font-weight:750;letter-spacing:1.7px;padding:12px 8px 4px}
+#favoritePanel{background:transparent}
+QToolButton#favoriteItem{background:%3;border:1px solid %9;border-radius:11px;color:%5;font-size:10px;font-weight:600;padding:6px}
+QToolButton#favoriteItem:hover{background:%7;border-color:%10}
+QToolButton#favoriteMoreButton{background:transparent;color:%4;border:0;padding:2px 6px;font-size:16px}
+QToolButton#favoriteMoreButton:hover{background:%7;color:%5}
+#navItem{color:%4;border-radius:9px;padding:8px 11px;text-align:left;background:transparent;font-weight:550}
+#navItem:hover{background:%7;color:%5}
+#sidebarTabs{background:transparent;border:0;outline:0;padding:1px 0}
+#sidebarTabs::item{color:%4;border:1px solid transparent;border-radius:9px;padding:8px 10px;margin:1px 0;min-height:22px}
+#sidebarTabs::item:hover{background:%7;color:%5}
+#sidebarTabs::item:selected{background:%8;border-color:%9;color:%5;font-weight:650}
+QPushButton,QToolButton{border:0;border-radius:9px;padding:8px 10px}
+QPushButton:hover,QToolButton:hover{background:%7}
+QToolButton#chromeButton{background:transparent;color:%4;font-size:17px;padding:0}
+QToolButton#chromeButton:hover{background:%7;color:%5}
+QToolButton#securityIndicator{background:transparent;padding:0}
+QToolButton#securityIndicator:hover{background:%7}
+#addressBar{background:%3;border:1px solid %9;border-radius:14px;padding:9px 15px;min-height:20px;color:%5;selection-background-color:%8}
+#addressBar:focus{border:1px solid %10;background:%11}
+QComboBox{background:%3;border:1px solid %9;border-radius:10px;padding:9px 12px;color:%5}
+QComboBox:hover{border-color:%10}
+QComboBox QAbstractItemView{background:%3;border:1px solid %9;selection-background-color:%8;color:%5;padding:5px}
 QTabWidget::pane{border:0;background:%1}
-QTabBar::tab{background:transparent;color:%4;padding:10px 16px;border-radius:8px;margin:2px}
-QTabBar::tab:selected{background:%2;color:%3}
-QTabBar::tab:hover{background:%5}
-QStatusBar{background:%2;color:%4}
-)").arg(bg,panel,text,muted,hover,hover,border));
+QMenu{background:%3;border:1px solid %9;border-radius:10px;padding:6px;color:%5}
+QMenu::item{padding:8px 28px 8px 12px;border-radius:6px}
+QMenu::item:selected{background:%7}
+QLineEdit,QTextEdit,QListWidget,QListView{selection-background-color:%8}
+QScrollBar:vertical{background:transparent;width:8px;margin:3px}
+QScrollBar::handle:vertical{background:%9;border-radius:4px;min-height:28px}
+QScrollBar::handle:vertical:hover{background:%4}
+QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0}
+QStatusBar{background:%2;color:%4;border-top:1px solid %9}
+QMessageBox,QDialog{background:%1}
+#splitDivider{background:%9;border:0}
+)").arg(window).arg(sidebar).arg(surface).arg(muted).arg(text).arg(accent).arg(hover).arg(selected).arg(border).arg(accent).arg(raised);
+    if (!grainUrl.isEmpty())
+        sheet.replace("#sidebar{background:%2;", "#sidebar{background:%2;background-image:url('" + grainUrl + "');background-repeat:repeat;");
+    qApp->setStyleSheet(sheet);
 }
 
+void MainWindow::syncSidebarFavorites()
+{
+    if (!m_sidebarFavorites) return;
+    auto *grid = qobject_cast<QGridLayout *>(m_sidebarFavorites->layout());
+    if (!grid) return;
+
+    while (QLayoutItem *item = grid->takeAt(0)) {
+        if (QWidget *widget = item->widget()) widget->deleteLater();
+        delete item;
+    }
+
+    const QVariantList links = QSettings().value("home/shortcuts").toList();
+    int placed = 0;
+    for (const QVariant &value : links) {
+        if (placed >= 4) break;
+        const QVariantMap link = value.toMap();
+        const QUrl url = QUrl::fromUserInput(link.value("url").toString());
+        if (!url.isValid() || (url.scheme() != "https" && url.scheme() != "http") || url.host().isEmpty())
+            continue;
+        QString title = link.value("title").toString().trimmed();
+        if (title.isEmpty()) title = url.host();
+
+        auto *button = new QToolButton(m_sidebarFavorites);
+        button->setObjectName("favoriteItem");
+        button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+        button->setIcon(makeFavoriteIcon(url.host()));
+        button->setIconSize(QSize(24, 24));
+        button->setText(title.left(13));
+        button->setToolTip(title + "\n" + url.toDisplayString());
+        button->setCursor(Qt::PointingHandCursor);
+        button->setMinimumHeight(68);
+        button->setMaximumHeight(72);
+        connect(button, &QToolButton::clicked, this, [this, url] { addTab(url); });
+        grid->addWidget(button, placed / 2, placed % 2);
+        ++placed;
+    }
+
+    if (placed == 0) {
+        auto *addFavorite = new QToolButton(m_sidebarFavorites);
+        addFavorite->setObjectName("favoriteItem");
+        addFavorite->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        addFavorite->setText("+  Add a favorite");
+        addFavorite->setMinimumHeight(38);
+        addFavorite->setCursor(Qt::PointingHandCursor);
+        connect(addFavorite, &QToolButton::clicked, this, &MainWindow::customizeHomePage);
+        grid->addWidget(addFavorite, 0, 0, 1, 2);
+    }
+}
+
+void MainWindow::syncSidebarTabs()
+{
+    if (!m_sidebarTabList || !m_tabs) return;
+    const QSignalBlocker blocker(m_sidebarTabList);
+    m_sidebarTabList->clear();
+    int selectedRow = -1;
+
+    auto appendSection = [this, &selectedRow](const QString &heading, bool pinnedGroup) {
+        QVector<int> indices;
+        for (int i = 0; i < m_tabs->count(); ++i) {
+            QWidget *page = m_tabs->widget(i);
+            if (page && m_tabs->isTabVisible(i) && page->property("pinned").toBool() == pinnedGroup)
+                indices.append(i);
+        }
+        if (indices.isEmpty()) return;
+
+        auto *section = new QListWidgetItem(heading);
+        section->setFlags(Qt::NoItemFlags);
+        QFont sectionFont = section->font();
+        sectionFont.setPointSize(8);
+        sectionFont.setBold(true);
+        section->setFont(sectionFont);
+        section->setForeground(QColor(m_darkTheme ? "#8f8998" : "#85808d"));
+        section->setSizeHint(QSize(0, 25));
+        m_sidebarTabList->addItem(section);
+
+        for (const int i : indices) {
+            QWidget *page = m_tabs->widget(i);
+            if (!page) continue;
+            const auto views = page->findChildren<QWebEngineView *>();
+            const bool privateMode = page->property("privateMode").toBool();
+            QString title = page->property("tabTitle").toString();
+            if (title.isEmpty() && !views.isEmpty()) title = views.first()->title();
+            if (title.isEmpty()) title = privateMode ? "Private tab" : "New tab";
+            const QString fullTitle = title;
+            if (privateMode) title = "Private · " + title;
+            auto *item = new QListWidgetItem(title.left(34));
+            item->setData(Qt::UserRole, i);
+            if (!views.isEmpty() && !views.first()->icon().isNull()) item->setIcon(views.first()->icon());
+            else item->setIcon(makeSidebarIcon("page"));
+            item->setToolTip(views.isEmpty() ? fullTitle : fullTitle + "\n" + views.first()->url().toDisplayString());
+            item->setSizeHint(QSize(0, 36));
+            m_sidebarTabList->addItem(item);
+            if (i == m_tabs->currentIndex()) selectedRow = m_sidebarTabList->count() - 1;
+        }
+    };
+
+    appendSection("PINNED", true);
+    appendSection("TODAY", false);
+    if (selectedRow >= 0) m_sidebarTabList->setCurrentRow(selectedRow);
+}
 
 void MainWindow::recordHistory(const QUrl &url, const QString &title, bool privateMode)
 {
@@ -1029,197 +1703,238 @@ void MainWindow::recordHistory(const QUrl &url, const QString &title, bool priva
     settings.setValue("browser/history", history);
 }
 
-void MainWindow::showNotesManager()
+void MainWindow::buildNotesWorkspace(QWidget *parent)
 {
-    QWidget *activeTab = m_tabs ? m_tabs->currentWidget() : nullptr;
-    if (activeTab && activeTab->property("privateMode").toBool()) {
-        statusBar()->showMessage("Notes are disabled in private tabs to prevent saving private-session content.", 4500);
-        return;
-    }
-    QSettings settings;
-    QVariantList notes = settings.value("browser/notes").toList();
-    QDialog dialog(this);
-    dialog.setWindowTitle("ARCANE Notes");
-    dialog.resize(900, 560);
-    auto *layout = new QHBoxLayout(&dialog);
-
-    auto *leftPanel = new QWidget(&dialog);
-    auto *leftLayout = new QVBoxLayout(leftPanel);
-    auto *search = new QLineEdit(leftPanel);
-    search->setPlaceholderText("Search notes");
-    auto *list = new QListWidget(leftPanel);
-    auto *newFolder = new QPushButton("New folder", leftPanel);
-    auto *onlyThisSite = new QCheckBox("Only this website", leftPanel);
-    leftLayout->addWidget(search);
-    leftLayout->addWidget(onlyThisSite);
-    leftLayout->addWidget(list, 1);
-    leftLayout->addWidget(newFolder);
-
-    auto *editorPanel = new QWidget(&dialog);
-    auto *editorLayout = new QVBoxLayout(editorPanel);
-    auto *title = new QLineEdit(editorPanel);
-    title->setPlaceholderText("Note title");
-    auto *folder = new QComboBox(editorPanel);
-    folder->setEditable(true);
-    folder->setInsertPolicy(QComboBox::NoInsert);
-    folder->addItem("General");
-    for (const QVariant &item : notes) {
-        const QString f = item.toMap().value("folder", "General").toString();
-        if (folder->findText(f) < 0) folder->addItem(f);
-    }
-    auto *pinned = new QCheckBox("Pin note", editorPanel);
-    auto *editor = new QTextEdit(editorPanel);
-    editor->setPlaceholderText("Write a note… changes save automatically");
-    auto *buttons = new QHBoxLayout;
-    auto *add = new QPushButton("New note", editorPanel);
-    auto *save = new QPushButton("Save now", editorPanel);
-    auto *remove = new QPushButton("Delete", editorPanel);
-    auto *attach = new QPushButton("Attach to current website", editorPanel);
-    buttons->addWidget(add);
-    buttons->addWidget(save);
-    buttons->addWidget(attach);
-    buttons->addWidget(remove);
-    editorLayout->addWidget(title);
-    editorLayout->addWidget(folder);
-    editorLayout->addWidget(pinned);
-    editorLayout->addWidget(editor, 1);
-    editorLayout->addLayout(buttons);
-    layout->addWidget(leftPanel, 1);
-    layout->addWidget(editorPanel, 3);
-
-    int selected = -1;
-    bool loading = false;
-    auto *autosave = new QTimer(&dialog);
-    autosave->setSingleShot(true);
-    autosave->setInterval(650);
-
-    auto saveCurrent = [&] {
-        if (loading || selected < 0 || selected >= notes.size()) return;
-        QVariantMap note = notes[selected].toMap();
-        note["title"] = title->text().trimmed().isEmpty() ? "Untitled note" : title->text().trimmed();
-        note["body"] = editor->toPlainText();
-        note["folder"] = folder->currentText().trimmed().isEmpty() ? "General" : folder->currentText().trimmed();
-        note["pinned"] = pinned->isChecked();
-        notes[selected] = note;
-        settings.setValue("browser/notes", notes);
-        if (folder->findText(note["folder"].toString()) < 0)
-            folder->addItem(note["folder"].toString());
-        const int row = list->currentRow();
-        if (row >= 0) {
-            auto *item = list->item(row);
-            if (item) item->setText((note.value("pinned").toBool() ? "★  " : "") + note.value("title").toString());
-        }
+    auto *root = new QVBoxLayout(parent);
+    root->setContentsMargins(28,22,28,22);
+    root->setSpacing(14);
+    auto *top = new QHBoxLayout;
+    auto *headingBox = new QVBoxLayout;
+    auto *heading = new QLabel("Your notes",parent);
+    heading->setStyleSheet("font-size:26px;font-weight:750;background:transparent;");
+    auto *sub = new QLabel("A calm space for ideas, plans and research.",parent);
+    sub->setStyleSheet("color:#9993a3;background:transparent;");
+    headingBox->addWidget(heading); headingBox->addWidget(sub);
+    top->addLayout(headingBox); top->addStretch();
+    auto *create = new QPushButton("+  New page",parent); create->setObjectName("sideAction"); top->addWidget(create);
+    root->addLayout(top);
+    auto *split = new QSplitter(Qt::Horizontal,parent); split->setChildrenCollapsible(false);
+    auto *left = new QWidget(split); left->setMinimumWidth(220); left->setMaximumWidth(310);
+    auto *ll = new QVBoxLayout(left); ll->setContentsMargins(0,8,12,0);
+    m_notesSearch = new QLineEdit(left); m_notesSearch->setPlaceholderText("Search all notes…"); m_notesSearch->setObjectName("addressBar");
+    auto *folderRow = new QHBoxLayout;
+    m_notesFolderFilter = new QComboBox(left);
+    m_notesFolderFilter->setObjectName("notesFolderFilter");
+    m_notesFolderFilter->addItem("All folders");
+    auto *newFolder = new QPushButton("+ Folder",left);
+    folderRow->addWidget(m_notesFolderFilter,1);
+    folderRow->addWidget(newFolder);
+    auto *label = new QLabel("PAGES",left); label->setObjectName("sectionLabel");
+    auto *viewRow = new QHBoxLayout;
+    auto *pagesButton = new QPushButton("Pages",left); pagesButton->setObjectName("notesPagesButton");
+    auto *trashButton = new QPushButton("Trash",left); trashButton->setObjectName("notesTrashButton");
+    viewRow->addWidget(pagesButton); viewRow->addWidget(trashButton);
+    m_notesList = new QListWidget(left); m_notesList->setObjectName("sidebarTabs"); m_notesList->setFrameShape(QFrame::NoFrame);
+    auto *restore = new QPushButton("Restore page",left); restore->setObjectName("notesRestoreButton"); restore->hide();
+    auto *remove = new QPushButton("Move to trash",left); remove->setObjectName("notesDeleteButton");
+    ll->addWidget(m_notesSearch); ll->addLayout(folderRow); ll->addWidget(label); ll->addLayout(viewRow); ll->addWidget(m_notesList,1); ll->addWidget(restore); ll->addWidget(remove);
+    connect(pagesButton,&QPushButton::clicked,this,[this]{m_showNotesTrash=false;refreshNotesList();});
+    connect(trashButton,&QPushButton::clicked,this,[this]{m_showNotesTrash=true;refreshNotesList();});
+    auto *right = new QWidget(split); auto *rl = new QVBoxLayout(right); rl->setContentsMargins(20,8,4,0);
+    m_notesTitle = new QLineEdit(right); m_notesTitle->setPlaceholderText("Untitled"); m_notesTitle->setStyleSheet("font-size:30px;font-weight:750;border:0;background:transparent;padding:8px 0;");
+    auto *folderMeta = new QHBoxLayout;
+    folderMeta->addWidget(new QLabel("Folder",right));
+    m_noteFolderSelector = new QComboBox(right);
+    m_noteFolderSelector->setObjectName("noteFolderSelector");
+    folderMeta->addWidget(m_noteFolderSelector);
+    folderMeta->addStretch();
+    auto *meta = new QLabel("Saved automatically · Stored locally on this device",right); meta->setStyleSheet("color:#9993a3;font-size:11px;background:transparent;");
+    auto *tools = new QToolBar(right); tools->setMovable(false); tools->setStyleSheet("QToolBar{border:0;spacing:5px;background:transparent;} QToolButton{padding:7px 10px;border-radius:7px;}");
+    m_notesEditor = new SlashNotesEditor(right); m_notesEditor->setAcceptRichText(true); m_notesEditor->setPlaceholderText("Start writing…  ·  Type / for blocks");
+    m_notesEditor->setStyleSheet("QTextEdit{border:0;background:transparent;font-size:15px;padding:8px 0;}");
+    auto action=[&](const QString &name,auto fn){QAction *a=tools->addAction(name);connect(a,&QAction::triggered,right,fn);};
+    action("Text",[this]{m_notesEditor->setFocus();});
+    action("H1",[this]{QTextCursor c=m_notesEditor->textCursor();QTextBlockFormat b;b.setHeadingLevel(1);c.mergeBlockFormat(b);});
+    action("H2",[this]{QTextCursor c=m_notesEditor->textCursor();QTextBlockFormat b;b.setHeadingLevel(2);c.mergeBlockFormat(b);});
+    action("H3",[this]{QTextCursor c=m_notesEditor->textCursor();QTextBlockFormat b;b.setHeadingLevel(3);c.mergeBlockFormat(b);});
+    action("• List",[this]{m_notesEditor->textCursor().insertList(QTextListFormat::ListDisc);});
+    action("1. List",[this]{m_notesEditor->textCursor().insertList(QTextListFormat::ListDecimal);});
+    action("☐ To-do",[this]{m_notesEditor->textCursor().insertText("☐  ");});
+    action("Quote",[this]{QTextCursor c=m_notesEditor->textCursor();QTextBlockFormat b;b.setLeftMargin(22);b.setBackground(QColor("#302a3a"));c.mergeBlockFormat(b);QTextCharFormat f;f.setFontItalic(true);c.mergeCharFormat(f);});
+    action("Code",[this]{QTextCursor c=m_notesEditor->textCursor();QTextBlockFormat b;b.setBackground(QColor("#24212b"));b.setLeftMargin(12);c.mergeBlockFormat(b);QTextCharFormat f;f.setFontFamily("Consolas");f.setForeground(QColor("#d8c7ed"));c.mergeCharFormat(f);});
+    action("Callout",[this]{QTextCursor c=m_notesEditor->textCursor();QTextBlockFormat b;b.setBackground(QColor("#302a3a"));b.setLeftMargin(16);b.setTopMargin(5);b.setBottomMargin(5);c.mergeBlockFormat(b);});
+    action("Table",[this]{m_notesEditor->textCursor().insertTable(2,2);});
+    action("Divider",[this]{m_notesEditor->textCursor().insertHtml("<hr/>");});
+    static_cast<SlashNotesEditor *>(m_notesEditor)->setCommandHandler([this](const QString &command) {
+        QTextCursor cursor=m_notesEditor->textCursor();
+        if(command=="h1"||command=="h2"||command=="h3"){QTextBlockFormat b;b.setHeadingLevel(command=="h1"?1:command=="h2"?2:3);cursor.mergeBlockFormat(b);}
+        else if(command=="bullets")cursor.insertList(QTextListFormat::ListDisc);
+        else if(command=="numbers")cursor.insertList(QTextListFormat::ListDecimal);
+        else if(command=="todo")cursor.insertText("☐  ");
+        else if(command=="quote"){QTextBlockFormat b;b.setLeftMargin(22);b.setBackground(QColor("#302a3a"));cursor.mergeBlockFormat(b);QTextCharFormat f;f.setFontItalic(true);cursor.mergeCharFormat(f);}
+        else if(command=="code"){QTextBlockFormat b;b.setBackground(QColor("#24212b"));b.setLeftMargin(12);cursor.mergeBlockFormat(b);QTextCharFormat f;f.setFontFamily("Consolas");f.setForeground(QColor("#d8c7ed"));cursor.mergeCharFormat(f);}
+        else if(command=="callout"){QTextBlockFormat b;b.setBackground(QColor("#302a3a"));b.setLeftMargin(16);b.setTopMargin(5);b.setBottomMargin(5);cursor.mergeBlockFormat(b);}
+        else if(command=="table")cursor.insertTable(2,2);
+        else if(command=="divider")cursor.insertHtml("<hr/>");
+        m_notesEditor->setFocus();
+    });
+    rl->addWidget(m_notesTitle);rl->addLayout(folderMeta);rl->addWidget(meta);rl->addWidget(tools);rl->addWidget(m_notesEditor,1);
+    split->addWidget(left);split->addWidget(right);split->setStretchFactor(1,1);split->setSizes({245,760});root->addWidget(split,1);
+    auto *timer=new QTimer(parent);timer->setSingleShot(true);timer->setInterval(700);
+    auto save=[this]{
+        if(m_selectedNoteId.isEmpty())return;
+        QSettings st;QVariantList ns=st.value("browser/notes").toList();
+        for(int i=0;i<ns.size();++i){QVariantMap n=ns[i].toMap();if(n.value("id").toString()!=m_selectedNoteId)continue;
+            n["title"]=m_notesTitle->text().trimmed().isEmpty()?"Untitled":m_notesTitle->text().trimmed();
+            n["html"]=m_notesEditor->toHtml();n["body"]=m_notesEditor->toPlainText();
+            n["updated"]=QDateTime::currentDateTimeUtc();ns[i]=n;break;}
+        st.setValue("browser/notes",ns);refreshNotesList();
     };
-    auto refresh = [&] {
-        const int prior = selected;
-        list->clear();
-        for (int i = 0; i < notes.size(); ++i) {
-            const QVariantMap note = notes[i].toMap();
-            auto *item = new QListWidgetItem((note.value("pinned").toBool() ? "★  " : "") +
-                note.value("title", "Untitled note").toString());
-            item->setData(Qt::UserRole, i);
-            item->setToolTip(note.value("folder", "General").toString());
-            list->addItem(item);
-        }
-        const QWidget *activeTab = m_tabs ? m_tabs->currentWidget() : nullptr;
-        const bool privateTab = activeTab && activeTab->property("privateMode").toBool();
-        const QString currentSite = (!privateTab && currentView()) ? currentView()->url().toString() : QString();
-        for (int i = 0; i < list->count(); ++i) {
-            const QVariantMap note = notes[list->item(i)->data(Qt::UserRole).toInt()].toMap();
-            const bool textMatch = list->item(i)->text().contains(search->text(), Qt::CaseInsensitive) ||
-                note.value("body").toString().contains(search->text(), Qt::CaseInsensitive);
-            const bool siteMatch = !onlyThisSite->isChecked() || (!currentSite.isEmpty() && note.value("url").toString() == currentSite);
-            list->item(i)->setHidden(!textMatch || !siteMatch);
-        }
-        for (int i = 0; i < list->count(); ++i)
-            if (list->item(i)->data(Qt::UserRole).toInt() == prior && !list->item(i)->isHidden()) {
-                list->setCurrentRow(i); break;
-            }
-    };
-    auto loadNote = [&](int row) {
-        autosave->stop();
-        saveCurrent();
-        if (row < 0 || row >= list->count()) return;
-        selected = list->item(row)->data(Qt::UserRole).toInt();
-        if (selected < 0 || selected >= notes.size()) return;
-        loading = true;
-        const QVariantMap note = notes[selected].toMap();
-        title->setText(note.value("title").toString());
-        editor->setPlainText(note.value("body").toString());
-        const QString noteFolder = note.value("folder", "General").toString();
-        if (folder->findText(noteFolder) < 0) folder->addItem(noteFolder);
-        folder->setCurrentText(noteFolder);
-        pinned->setChecked(note.value("pinned").toBool());
-        loading = false;
-    };
-    connect(autosave, &QTimer::timeout, &dialog, saveCurrent);
-    auto scheduleSave = [&] { if (!loading && selected >= 0) autosave->start(); };
-    connect(title, &QLineEdit::textChanged, &dialog, [&, scheduleSave](const QString &) { scheduleSave(); });
-    connect(editor, &QTextEdit::textChanged, &dialog, scheduleSave);
-    connect(folder, &QComboBox::currentTextChanged, &dialog, [&, scheduleSave](const QString &) { scheduleSave(); });
-    connect(pinned, &QCheckBox::toggled, &dialog, [&, scheduleSave](bool) { scheduleSave(); });
-    connect(list, &QListWidget::currentRowChanged, &dialog, loadNote);
-    connect(search, &QLineEdit::textChanged, &dialog, [&](const QString &) { refresh(); });
-    connect(onlyThisSite, &QCheckBox::toggled, &dialog, [&](bool) { refresh(); });
-    connect(attach, &QPushButton::clicked, &dialog, [&] {
-        if (selected < 0 || selected >= notes.size()) return;
-        const QWidget *activeTab = m_tabs ? m_tabs->currentWidget() : nullptr;
-        if ((activeTab && activeTab->property("privateMode").toBool()) ||
-            !currentView() || !currentView()->url().isValid() ||
-            currentView()->url().scheme() == "arcane") {
-            QMessageBox::information(&dialog, "Cannot attach",
-                "Open a normal website tab before associating a note with a page.");
+    connect(timer,&QTimer::timeout,parent,save);
+    connect(m_notesTitle,&QLineEdit::textChanged,parent,[timer]{timer->start();});
+    connect(m_notesEditor,&QTextEdit::textChanged,parent,[timer]{timer->start();});
+    connect(m_notesSearch,&QLineEdit::textChanged,this,[this]{refreshNotesList();});
+    connect(m_notesFolderFilter,&QComboBox::currentTextChanged,this,[this]{refreshNotesList();});
+    connect(newFolder,&QPushButton::clicked,this,[this]{
+        bool ok=false;
+        const QString name=QInputDialog::getText(this,"New notes folder","Folder name:",
+            QLineEdit::Normal,QString(),&ok).trimmed();
+        if(!ok||name.isEmpty())return;
+        QSettings st;
+        const QString key="browser/noteFolders/"+QString::fromLatin1(QUrl::toPercentEncoding(m_currentWorkspace));
+        QStringList folders=st.value(key).toStringList();
+        for(const QString &folder:folders)if(folder.compare(name,Qt::CaseInsensitive)==0){
+            QMessageBox::information(this,"Folder exists","A folder with that name already exists.");
             return;
         }
-        QVariantMap note = notes[selected].toMap();
-        note["url"] = currentView()->url().toString();
-        notes[selected] = note;
-        settings.setValue("browser/notes", notes);
-        statusBar()->showMessage("Note attached to " + currentView()->url().host(), 2500);
+        folders.append(name);
+        st.setValue(key,folders);
+        refreshNotesList();
+        m_notesFolderFilter->setCurrentText(name);
     });
-    connect(add, &QPushButton::clicked, &dialog, [&] {
-        saveCurrent();
-        const QWidget *activeTab = m_tabs ? m_tabs->currentWidget() : nullptr;
-        const bool privateTab = activeTab && activeTab->property("privateMode").toBool();
-        const QString sourceUrl = (!privateTab && currentView()) ? currentView()->url().toString() : QString();
-        notes.append(QVariantMap{{"title", "Untitled note"}, {"body", ""}, {"url", sourceUrl},
-            {"folder", folder->currentText().isEmpty() ? "General" : folder->currentText()}, {"pinned", false}});
-        selected = notes.size() - 1;
-        settings.setValue("browser/notes", notes);
-        refresh();
-        for (int i = 0; i < list->count(); ++i)
-            if (list->item(i)->data(Qt::UserRole).toInt() == selected) { list->setCurrentRow(i); break; }
-        title->setFocus();
-        title->selectAll();
+    connect(m_noteFolderSelector,&QComboBox::currentTextChanged,this,[this](const QString &folder){
+        if(m_selectedNoteId.isEmpty()||folder.isEmpty())return;
+        QSettings st;QVariantList ns=st.value("browser/notes").toList();
+        for(int i=0;i<ns.size();++i){QVariantMap n=ns[i].toMap();if(n.value("id").toString()==m_selectedNoteId){n["folder"]=folder;ns[i]=n;break;}}
+        st.setValue("browser/notes",ns);
+        refreshNotesList();
     });
-    connect(save, &QPushButton::clicked, &dialog, [&] { saveCurrent(); });
-    connect(remove, &QPushButton::clicked, &dialog, [&] {
-        autosave->stop();
-        saveCurrent();
-        if (selected < 0 || selected >= notes.size()) return;
-        notes.removeAt(selected);
-        selected = -1;
-        settings.setValue("browser/notes", notes);
-        refresh();
-        title->clear(); editor->clear(); pinned->setChecked(false);
+    connect(m_notesList,&QListWidget::currentRowChanged,this,[this,timer,restore,remove](int row){
+        if(row<0){restore->hide();return;}timer->stop();
+        if(!m_selectedNoteId.isEmpty()){
+            QSettings st;QVariantList ns=st.value("browser/notes").toList();
+            for(int i=0;i<ns.size();++i){QVariantMap n=ns[i].toMap();if(n.value("id").toString()==m_selectedNoteId){n["title"]=m_notesTitle->text();n["html"]=m_notesEditor->toHtml();n["body"]=m_notesEditor->toPlainText();ns[i]=n;break;}}st.setValue("browser/notes",ns);
+        }
+        const QString id=m_notesList->item(row)->data(Qt::UserRole).toString();QSettings st;const QVariantList ns=st.value("browser/notes").toList();
+        for(const QVariant &v:ns){const QVariantMap n=v.toMap();if(n.value("id").toString()!=id)continue;
+            m_selectedNoteId=id;restore->setVisible(n.value("trashed").toBool());
+            remove->setText(n.value("trashed").toBool()?"Delete permanently":"Move to trash");
+            m_notesTitle->setText(n.value("title","Untitled").toString());
+            {
+                QSignalBlocker folderSignals(m_noteFolderSelector);
+                m_noteFolderSelector->clear();
+                QStringList folders=QSettings().value("browser/noteFolders/"+QString::fromLatin1(QUrl::toPercentEncoding(m_currentWorkspace))).toStringList();
+                if(!folders.contains("General"))folders.prepend("General");
+                const QString currentFolder=n.value("folder","General").toString();
+                if(!folders.contains(currentFolder))folders.append(currentFolder);
+                m_noteFolderSelector->addItems(folders);
+                m_noteFolderSelector->setCurrentText(currentFolder);
+            }
+            if(n.contains("html"))m_notesEditor->setHtml(n.value("html").toString());else m_notesEditor->setPlainText(n.value("body").toString());break;}
     });
-    connect(newFolder, &QPushButton::clicked, &dialog, [&] {
-        bool ok = false;
-        const QString name = QInputDialog::getText(&dialog, "New notes folder", "Folder name:",
-            QLineEdit::Normal, QString(), &ok).trimmed();
-        if (ok && !name.isEmpty() && folder->findText(name) < 0) folder->addItem(name);
-        if (ok && !name.isEmpty()) folder->setCurrentText(name);
+    connect(create,&QPushButton::clicked,this,[this]{
+        m_showNotesTrash=false;
+        QSettings st;QVariantList ns=st.value("browser/notes").toList();const QString id=QUuid::createUuid().toString(QUuid::WithoutBraces);
+        ns.append(QVariantMap{{"id",id},{"title","Untitled"},{"body",""},{"html",""},{"workspace",m_currentWorkspace},{"folder",m_notesFolderFilter->currentText()=="All folders"||m_notesFolderFilter->currentText().isEmpty()?"General":m_notesFolderFilter->currentText()}});
+        st.setValue("browser/notes",ns);refreshNotesList();
+        for(int i=0;i<m_notesList->count();++i)if(m_notesList->item(i)->data(Qt::UserRole).toString()==id){m_notesList->setCurrentRow(i);break;}
+        m_notesTitle->setFocus();m_notesTitle->selectAll();
     });
-
-    refresh();
-    if (!notes.isEmpty() && list->count() > 0) list->setCurrentRow(0);
-    else { selected = -1; }
-    dialog.exec();
-    autosave->stop();
-    saveCurrent();
-    settings.setValue("browser/notes", notes);
+    connect(restore,&QPushButton::clicked,this,[this,timer]{
+        timer->stop();QSettings st;QVariantList ns=st.value("browser/notes").toList();
+        for(int i=0;i<ns.size();++i){QVariantMap n=ns[i].toMap();if(n.value("id").toString()==m_selectedNoteId){n["trashed"]=false;n.remove("trashedAt");ns[i]=n;break;}}
+        st.setValue("browser/notes",ns);m_showNotesTrash=false;refreshNotesList();
+    });
+    connect(remove,&QPushButton::clicked,this,[this,timer]{
+        timer->stop();QSettings st;QVariantList ns=st.value("browser/notes").toList();
+        for(int i=ns.size()-1;i>=0;--i){QVariantMap n=ns[i].toMap();if(n.value("id").toString()!=m_selectedNoteId)continue;
+            if(m_showNotesTrash){if(QMessageBox::question(this,"Delete page permanently?","This page cannot be recovered after permanent deletion.")!=QMessageBox::Yes)return;ns.removeAt(i);}
+            else{n["trashed"]=true;n["trashedAt"]=QDateTime::currentDateTimeUtc();ns[i]=n;}
+            break;
+        }
+        st.setValue("browser/notes",ns);m_selectedNoteId.clear();m_notesTitle->clear();m_notesEditor->clear();refreshNotesList();
+    });
+    refreshNotesList();
 }
+void MainWindow::refreshNotesList()
+{
+    if(!m_notesList)return;
+    QSettings st;
+    QVariantList ns=st.value("browser/notes").toList();
+    bool migrated=false;
+    for(int i=0;i<ns.size();++i){
+        QVariantMap n=ns[i].toMap();
+        if(n.value("id").toString().isEmpty()){n["id"]=QUuid::createUuid().toString(QUuid::WithoutBraces);migrated=true;}
+        if(!n.contains("workspace")){n["workspace"]=m_currentWorkspace;migrated=true;}
+        if(!n.contains("folder")||n.value("folder").toString().trimmed().isEmpty()){n["folder"]="General";migrated=true;}
+        ns[i]=n;
+    }
+    if(migrated)st.setValue("browser/notes",ns);
 
+    const QString folderKey="browser/noteFolders/"+QString::fromLatin1(QUrl::toPercentEncoding(m_currentWorkspace));
+    QStringList folderNames=st.value(folderKey).toStringList();
+    if(!folderNames.contains("General"))folderNames.prepend("General");
+    for(const QVariant &value:ns){
+        const QVariantMap note=value.toMap();
+        if(note.value("workspace",m_currentWorkspace).toString()!=m_currentWorkspace||note.value("trashed").toBool())continue;
+        const QString folder=note.value("folder","General").toString();
+        if(!folderNames.contains(folder))folderNames.append(folder);
+    }
+    const QString previousFolder=m_notesFolderFilter?m_notesFolderFilter->currentText():QString("All folders");
+    if(m_notesFolderFilter){
+        QSignalBlocker folderSignals(m_notesFolderFilter);
+        m_notesFolderFilter->clear();
+        m_notesFolderFilter->addItem("All folders");
+        m_notesFolderFilter->addItems(folderNames);
+        m_notesFolderFilter->setCurrentText(folderNames.contains(previousFolder)?previousFolder:"All folders");
+    }
+    const QString folderFilter=m_notesFolderFilter?m_notesFolderFilter->currentText():QString("All folders");
+    const QString query=m_notesSearch?m_notesSearch->text():QString();
+    const QString selected=m_selectedNoteId;
+    QSignalBlocker listSignals(m_notesList);
+    m_notesList->clear();
+    if(auto *pages=m_notesPage->findChild<QPushButton*>("notesPagesButton"))pages->setEnabled(!m_showNotesTrash);
+    if(auto *trash=m_notesPage->findChild<QPushButton*>("notesTrashButton"))trash->setEnabled(m_showNotesTrash);
+    if(auto *remove=m_notesPage->findChild<QPushButton*>("notesDeleteButton"))remove->setText(m_showNotesTrash?"Delete permanently":"Move to trash");
+    bool selectedVisible=false;
+    for(const QVariant &v:ns){
+        const QVariantMap n=v.toMap();
+        if(n.value("workspace",m_currentWorkspace).toString()!=m_currentWorkspace)continue;
+        if(n.value("trashed").toBool()!=m_showNotesTrash)continue;
+        if(!m_showNotesTrash&&folderFilter!="All folders"&&n.value("folder","General").toString()!=folderFilter)continue;
+        const QString title=n.value("title","Untitled").toString(),body=n.value("body").toString();
+        if(!query.isEmpty()&&!title.contains(query,Qt::CaseInsensitive)&&!body.contains(query,Qt::CaseInsensitive))continue;
+        auto *item=new QListWidgetItem(title);
+        item->setData(Qt::UserRole,n.value("id").toString());
+        m_notesList->addItem(item);
+        if(n.value("id").toString()==selected){m_notesList->setCurrentItem(item);selectedVisible=true;}
+    }
+    if(!selectedVisible){
+        m_selectedNoteId.clear();
+        m_notesTitle->clear();
+        m_notesEditor->clear();
+        if(auto *restore=m_notesPage->findChild<QPushButton*>("notesRestoreButton"))restore->hide();
+    }
+    listSignals.unblock();
+    if(m_notesList->count()&&m_notesList->currentRow()<0)m_notesList->setCurrentRow(0);
+}
+void MainWindow::showNotesManager()
+{
+    QWidget *tab=m_tabs?m_tabs->currentWidget():nullptr;
+    if(tab&&tab->property("privateMode").toBool()){statusBar()->showMessage("Notes are unavailable in private browsing.",3500);return;}
+    if(m_contentStack&&m_notesPage)m_contentStack->setCurrentWidget(m_notesPage);
+    refreshNotesList();
+}
 void MainWindow::showBookmarksManager()
 {
     QSettings settings;
@@ -1834,24 +2549,34 @@ void MainWindow::showFirstRunTutorial(bool force)
 {
     QSettings settings;
     if (!force && settings.value("onboarding/completed", false).toBool()) return;
+    m_tutorialIndex = 0;
+    if (m_contentStack && m_tutorialPage) m_contentStack->setCurrentWidget(m_tutorialPage);
     const QStringList pages = {
-        "Welcome to ARCANE. This short tour introduces the browser's main controls.",
-        "Tabs and Split View: use Ctrl+T for a tab, Ctrl+Shift+N for a private tab, and Ctrl+Shift+S to split the current tab.",
-        "Notes and bookmarks: save notes locally, bookmark pages, and reopen them from the sidebar.",
-        "Privacy: private tabs use a separate temporary profile. Website access to sensitive capabilities requires your approval.",
-        "Import bookmarks and browsing history from supported Chrome, Edge, Brave, Opera, and Firefox profiles. Passwords, cookies, and active sessions are deliberately not copied."
+        "Welcome to ARCANE. Your browser is organised around workspaces, vertical tabs and a focused browsing area.",
+        "Tabs and Split View. Use Ctrl+T for a tab, Ctrl+Shift+N for a private tab, and Ctrl+Shift+S to split the current tab.",
+        "Notes and bookmarks. Notes live inside ARCANE, save automatically on this device and are separated by workspace.",
+        "Privacy. Private tabs use a temporary profile and are excluded from saved history. Website permissions are requested when needed.",
+        "Bring your browser with you. Import bookmarks and browsing history from supported browsers. Passwords, cookies and active sessions are intentionally not copied."
     };
-    for (int i = 0; i < pages.size(); ++i) {
-        QMessageBox box(this);
-        box.setWindowTitle("ARCANE · First-run tour");
-        box.setText(pages[i]);
-        auto *advance = box.addButton(i == pages.size() - 1 ? "Finish" : "Next", QMessageBox::AcceptRole);
-        auto *cancel = i == pages.size() - 1 ? nullptr : box.addButton("Cancel", QMessageBox::RejectRole);
-        box.exec();
-        if (cancel && box.clickedButton() == cancel) return;
-        Q_UNUSED(advance);
-    }
-    settings.setValue("onboarding/completed", true);
+    auto update = [this,pages] {
+        const int i=qBound(0,m_tutorialIndex,pages.size()-1);
+        m_tutorialHeading->setText(QStringList{"Welcome to ARCANE","Tabs & Split View","Notes & bookmarks","Privacy controls","Import your data"}.value(i));
+        m_tutorialBody->setText(pages.value(i));
+        m_tutorialProgress->setText(QString("%1 / %2").arg(i+1,2,10,QChar('0')).arg(pages.size(),2,10,QChar('0')));
+        m_tutorialPage->findChild<QPushButton*>("tutorialBack")->setEnabled(i>0);
+        m_tutorialPage->findChild<QPushButton*>("tutorialNext")->setText(i==pages.size()-1?"Finish":"Continue");
+    };
+    update();
+    auto *next=m_tutorialPage->findChild<QPushButton*>("tutorialNext");
+    auto *back=m_tutorialPage->findChild<QPushButton*>("tutorialBack");
+    auto *skip=m_tutorialPage->findChild<QPushButton*>("tutorialSkip");
+    disconnect(next,nullptr,this,nullptr);disconnect(back,nullptr,this,nullptr);disconnect(skip,nullptr,this,nullptr);
+    connect(next,&QPushButton::clicked,this,[this,update,pages]{
+        if(m_tutorialIndex<pages.size()-1){++m_tutorialIndex;update();return;}
+        QSettings().setValue("onboarding/completed",true);m_contentStack->setCurrentWidget(m_tabs);
+    });
+    connect(back,&QPushButton::clicked,this,[this,update]{m_tutorialIndex=qMax(0,m_tutorialIndex-1);update();});
+    connect(skip,&QPushButton::clicked,this,[this]{QSettings().setValue("onboarding/completed",true);m_contentStack->setCurrentWidget(m_tabs);});
 }
 
 
@@ -1861,6 +2586,12 @@ void MainWindow::switchWorkspace(const QString &name)
     m_currentWorkspace = name;
     QSettings settings;
     settings.setValue("browser/currentWorkspace", name);
+    const ThemeDefinition workspaceTheme = ThemeManager::load(name);
+    m_themeMode = workspaceTheme.appearance;
+    const bool dark = m_themeMode == "System"
+        ? QApplication::palette().color(QPalette::Window).lightness() < 128
+        : m_themeMode == "Dark";
+    setTheme(dark);
     int firstVisible = -1;
     for (int i = 0; i < m_tabs->count(); ++i) {
         QWidget *page = m_tabs->widget(i);
@@ -1871,9 +2602,10 @@ void MainWindow::switchWorkspace(const QString &name)
     if (firstVisible >= 0) m_tabs->setCurrentIndex(firstVisible);
     else addTab();
     updateAddressBar();
+    if (m_contentStack && m_notesPage && m_contentStack->currentWidget() == m_notesPage) refreshNotesList();
+    if (m_contentStack && m_settingsPage && m_contentStack->currentWidget() == m_settingsPage) manageBrowserSettings();
     applyMemoryPolicy();
 }
-
 
 
 
@@ -2009,46 +2741,117 @@ void MainWindow::customizeHomePage()
         refresh();
     });
     dialog.exec();
+    syncSidebarFavorites();
     for (QWebEngineView *view : findChildren<QWebEngineView *>())
         if (view && view->url().scheme() == "arcane")
             view->setHtml(newTabHtml(m_darkTheme, m_searchEngine), QUrl("arcane://newtab"));
 }
 
 
+void MainWindow::buildTutorialWorkspace(QWidget *parent)
+{
+    auto *root=new QVBoxLayout(parent);root->setContentsMargins(60,45,60,35);
+    auto *card=new QFrame(parent);card->setObjectName("tutorialCard");card->setMaximumWidth(760);
+    auto *layout=new QVBoxLayout(card);layout->setContentsMargins(38,34,38,30);
+    auto *eyebrow=new QLabel("ARCANE · QUICK TOUR",card);eyebrow->setObjectName("sectionLabel");
+    m_tutorialProgress=new QLabel("01 / 05",card);m_tutorialProgress->setStyleSheet("background:transparent;color:#9993a3;font-size:11px;font-weight:700;");
+    m_tutorialHeading=new QLabel("Welcome to ARCANE",card);m_tutorialHeading->setWordWrap(true);m_tutorialHeading->setStyleSheet("background:transparent;font-size:28px;font-weight:750;");
+    m_tutorialBody=new QLabel(card);m_tutorialBody->setWordWrap(true);m_tutorialBody->setMinimumHeight(130);m_tutorialBody->setAlignment(Qt::AlignTop|Qt::AlignLeft);m_tutorialBody->setStyleSheet("background:transparent;font-size:16px;");
+    auto *buttons=new QHBoxLayout;auto *skip=new QPushButton("Skip tour",card);skip->setObjectName("tutorialSkip");
+    auto *back=new QPushButton("Back",card);back->setObjectName("tutorialBack");auto *next=new QPushButton("Continue",card);next->setObjectName("tutorialNext");next->setDefault(true);
+    buttons->addWidget(skip);buttons->addStretch();buttons->addWidget(back);buttons->addWidget(next);
+    layout->addWidget(eyebrow);layout->addWidget(m_tutorialProgress);layout->addSpacing(18);layout->addWidget(m_tutorialHeading);layout->addSpacing(10);layout->addWidget(m_tutorialBody,1);layout->addStretch();layout->addLayout(buttons);
+    root->addWidget(card,0,Qt::AlignHCenter|Qt::AlignVCenter);root->addStretch();
+}
+
+void MainWindow::buildSettingsWorkspace(QWidget *parent)
+{
+    auto *root=new QVBoxLayout(parent);root->setContentsMargins(38,28,38,28);root->setSpacing(16);
+    auto *top=new QHBoxLayout;auto *titles=new QVBoxLayout;
+    auto *heading=new QLabel("Settings",parent);heading->setStyleSheet("font-size:26px;font-weight:750;background:transparent;");
+    auto *sub=new QLabel("Personalise ARCANE. Theme changes are saved per workspace.",parent);sub->setStyleSheet("color:#9993a3;background:transparent;");
+    titles->addWidget(heading);titles->addWidget(sub);top->addLayout(titles);top->addStretch();
+    auto *back=new QPushButton("←  Back to browser",parent);back->setObjectName("navItem");top->addWidget(back);
+    connect(back,&QPushButton::clicked,this,[this]{m_contentStack->setCurrentWidget(m_tabs);});root->addLayout(top);
+    auto *content=new QWidget(parent);auto *form=new QFormLayout(content);form->setVerticalSpacing(16);form->setHorizontalSpacing(20);
+    auto *search=new QComboBox(content);search->setObjectName("settingsSearch");search->addItems({"Google","Bing","DuckDuckGo","Brave Search"});search->setCurrentText(m_searchEngine);
+    auto *preset=new QComboBox(content);preset->setObjectName("settingsPreset");for(const auto &t:ThemeManager::presets())preset->addItem(t.name,t.id);preset->addItem("Custom","custom");
+    auto *appearance=new QComboBox(content);appearance->setObjectName("settingsAppearance");appearance->addItems({"Dark","Light","System"});
+    auto *name=new QLineEdit(content);name->setObjectName("settingsThemeName");
+    QVector<QPushButton*> colorButtons;auto *colorRow=new QWidget(content);auto *colorLayout=new QHBoxLayout(colorRow);colorLayout->setContentsMargins(0,0,0,0);for(int i=0;i<3;++i){auto *button=new QPushButton(colorRow);button->setMinimumHeight(34);colorButtons.append(button);colorLayout->addWidget(button,1);}
+    auto *angle=new QSlider(Qt::Horizontal,content);angle->setObjectName("settingsAngle");angle->setRange(0,360);
+    auto *grain=new QSlider(Qt::Horizontal,content);grain->setObjectName("settingsGrain");grain->setRange(0,12);auto *glass=new QSlider(Qt::Horizontal,content);glass->setObjectName("settingsGlass");glass->setRange(0,60);
+    auto *preview=new QLabel("ARCANE · Your tabs, spaces and ideas.",content);preview->setObjectName("settingsPreview");preview->setMinimumHeight(100);preview->setAlignment(Qt::AlignCenter);preview->setWordWrap(true);
+    preview->setStyleSheet("border-radius:16px;padding:20px;font-size:18px;font-weight:700;");
+    auto *files=new QHBoxLayout;auto *import=new QPushButton("Import theme…",content);auto *exportButton=new QPushButton("Export theme…",content);files->addWidget(import);files->addWidget(exportButton);files->addStretch();
+    auto *apply=new QPushButton("Save theme for this workspace",content);apply->setObjectName("sideAction");
+    form->addRow("Search engine",search);form->addRow("Theme preset",preset);form->addRow("Appearance",appearance);form->addRow("Theme name",name);form->addRow("Gradient colours",colorRow);form->addRow("Gradient direction",angle);form->addRow("Grain texture",grain);form->addRow("Glass intensity",glass);
+    root->addWidget(content,0);root->addWidget(preview);root->addLayout(files);root->addWidget(apply,0,Qt::AlignLeft);root->addStretch();
+
+    auto draft=std::make_shared<ThemeDefinition>(ThemeManager::load(m_currentWorkspace));
+    auto load=[draft,name,appearance,angle,grain,glass,preset,colorButtons](const ThemeDefinition &theme){
+        *draft=theme;
+        const QSignalBlocker b1(name),b2(appearance),b3(angle),b4(grain),b5(glass),b6(preset);
+        name->setText(theme.name);appearance->setCurrentText(theme.appearance);
+        angle->setValue(theme.gradientAngle);grain->setValue(theme.grain);glass->setValue(theme.glass);
+        const int i=preset->findData(theme.id);preset->setCurrentIndex(i>=0?i:preset->count()-1);
+        while(draft->gradientStops.size()<3)draft->gradientStops.append(draft->gradientStops.last());
+        for(int i=0;i<3;++i){const QString color=draft->gradientStops.value(i);colorButtons[i]->setText(color);colorButtons[i]->setStyleSheet("background:"+color+";border:1px solid rgba(128,128,128,100);border-radius:8px;color:transparent;");}
+    };
+    auto previewUpdate=[draft,name,appearance,angle,grain,glass,preview]{
+        draft->name=name->text().trimmed().isEmpty()?"Custom":name->text().trimmed();
+        draft->appearance=appearance->currentText();draft->gradientAngle=angle->value();
+        draft->grain=grain->value();draft->glass=glass->value();
+        const bool dark=draft->appearance=="System"?(QApplication::palette().color(QPalette::Window).lightness()<128):draft->appearance=="Dark";
+        const auto p=ThemeManager::palette(*draft,dark);
+        preview->setStyleSheet("background:"+ThemeManager::gradientStyle(*draft,dark)+";color:"+p.text+";border:1px solid "+p.border+";border-radius:16px;padding:20px;font-size:18px;font-weight:700;");
+    };
+    load(*draft);previewUpdate();
+    connect(search,&QComboBox::currentTextChanged,this,[this](const QString &v){
+        m_searchEngine=v;QSettings().setValue("browser/searchEngine",v);
+        if(m_address)m_address->setPlaceholderText(QString("Search %1 or enter an address").arg(v));
+    });
+    connect(preset,qOverload<int>(&QComboBox::currentIndexChanged),this,[draft,load,previewUpdate,preset](int i){
+        if(i<0)return;for(const auto &t:ThemeManager::presets())if(t.id==preset->itemData(i).toString()){load(t);previewUpdate();break;}
+    });
+    connect(appearance,&QComboBox::currentTextChanged,this,[previewUpdate]{previewUpdate();});
+    connect(name,&QLineEdit::textChanged,this,[draft,previewUpdate]{draft->id="custom";previewUpdate();});
+    connect(angle,&QSlider::valueChanged,this,[draft,previewUpdate]{draft->id="custom";previewUpdate();});
+    connect(grain,&QSlider::valueChanged,this,[draft,previewUpdate]{draft->id="custom";previewUpdate();});
+    connect(glass,&QSlider::valueChanged,this,[draft,previewUpdate]{draft->id="custom";previewUpdate();});
+    for(int i=0;i<3;++i)connect(colorButtons[i],&QPushButton::clicked,this,[this,draft,previewUpdate,colorButtons,i]{
+        const QColor chosen=QColorDialog::getColor(QColor(draft->gradientStops.value(i)),this,"Choose gradient colour");
+        if(!chosen.isValid())return;draft->id="custom";draft->gradientStops[i]=chosen.name(QColor::HexRgb);
+        colorButtons[i]->setText(draft->gradientStops[i]);colorButtons[i]->setStyleSheet("background:"+draft->gradientStops[i]+";border:1px solid rgba(128,128,128,100);border-radius:8px;color:transparent;");previewUpdate();
+    });
+    connect(apply,&QPushButton::clicked,this,[this,draft,name]{
+        draft->name=name->text().trimmed().isEmpty()?"Custom":name->text().trimmed();
+        ThemeManager::save(m_currentWorkspace,*draft);setThemeMode(draft->appearance);
+        statusBar()->showMessage("Theme saved for "+m_currentWorkspace,2500);
+    });
+    connect(import,&QPushButton::clicked,this,[draft,load,previewUpdate,parent]{
+        const QString path=QFileDialog::getOpenFileName(parent,"Import ARCANE theme",QString(),"ARCANE theme (*.json)");
+        if(path.isEmpty())return;QFile f(path);if(!f.open(QIODevice::ReadOnly))return;
+        const auto doc=QJsonDocument::fromJson(f.readAll());ThemeDefinition theme;QString error;
+        if(!doc.isObject()||!ThemeManager::fromJson(doc.object(),&theme,&error)){QMessageBox::warning(parent,"Invalid theme",error);return;}
+        load(theme);previewUpdate();
+    });
+    connect(exportButton,&QPushButton::clicked,this,[draft,name,parent]{
+        draft->name=name->text().trimmed().isEmpty()?"Custom":name->text().trimmed();
+        const QString path=QFileDialog::getSaveFileName(parent,"Export ARCANE theme",draft->name+".json","ARCANE theme (*.json)");
+        if(path.isEmpty())return;QFile f(path);if(f.open(QIODevice::WriteOnly|QIODevice::Truncate))
+            f.write(QJsonDocument(ThemeManager::toJson(*draft)).toJson(QJsonDocument::Indented));
+    });
+}
+
 void MainWindow::manageBrowserSettings()
 {
-    QSettings settings;
-    QDialog dialog(this);
-    dialog.setWindowTitle("ARCANE Browser settings");
-    dialog.resize(480, 260);
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *engine = new QComboBox(&dialog);
-    engine->addItems({"Google", "Bing", "DuckDuckGo", "Brave Search"});
-    engine->setCurrentText(m_searchEngine);
-    auto *appearance = new QComboBox(&dialog);
-    appearance->addItems({"Dark", "Light", "System"});
-    appearance->setCurrentText(m_themeMode);
-    auto *form = new QFormLayout;
-    form->addRow("Default search engine", engine);
-    form->addRow("Appearance", appearance);
-    layout->addLayout(form);
-    auto *hint = new QLabel("Search terms typed into the address bar use the selected provider. Website addresses still open directly.", &dialog);
-    hint->setWordWrap(true);
-    layout->addWidget(hint);
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &dialog);
-    layout->addWidget(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
-        m_searchEngine = engine->currentText();
-        settings.setValue("browser/searchEngine", m_searchEngine);
-        m_address->setPlaceholderText(QString("Search %1 or enter an address").arg(m_searchEngine));
-        setThemeMode(appearance->currentText());
-        for (QWebEngineView *view : findChildren<QWebEngineView *>())
-            if (view && view->url().scheme() == "arcane")
-                view->setHtml(newTabHtml(m_darkTheme, m_searchEngine), QUrl("arcane://newtab"));
-        dialog.accept();
-    });
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    dialog.exec();
+    if(!m_contentStack)return;
+    if(m_settingsPage){m_contentStack->removeWidget(m_settingsPage);m_settingsPage->deleteLater();}
+    m_settingsPage=new QWidget(m_contentStack);
+    m_contentStack->addWidget(m_settingsPage);
+    buildSettingsWorkspace(m_settingsPage);
+    m_contentStack->setCurrentWidget(m_settingsPage);
 }
 
 void MainWindow::showPrivacySettings()
@@ -2355,6 +3158,9 @@ void MainWindow::createWorkspace()
 void MainWindow::setThemeMode(const QString &mode)
 {
     m_themeMode = mode;
+    ThemeDefinition theme = ThemeManager::load(m_currentWorkspace);
+    theme.appearance = mode;
+    ThemeManager::save(m_currentWorkspace, theme);
     QSettings settings;
     settings.setValue("appearance/mode", mode);
     const bool dark = mode == "System"
@@ -2366,7 +3172,7 @@ void MainWindow::setThemeMode(const QString &mode)
 void MainWindow::toggleSidebar()
 {
     const int start = m_sidebar->width();
-    const int end = start > 80 ? 0 : 224;
+    const int end = start > 80 ? 0 : 252;
     if (end > 0) m_sidebar->setVisible(true);
     auto *animation = new QPropertyAnimation(m_sidebar, "minimumWidth", this);
     animation->setDuration(260);

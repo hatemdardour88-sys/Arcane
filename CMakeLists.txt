@@ -13,6 +13,8 @@ qt_add_executable(arcane
     src/main.cpp
     src/MainWindow.h
     src/MainWindow.cpp
+    src/ThemeManager.h
+    src/ThemeManager.cpp
 )
 
 target_link_libraries(arcane PRIVATE
@@ -22,6 +24,26 @@ target_link_libraries(arcane PRIVATE
     Qt6::Network
 )
 
+qt_add_resources(arcane "arcane_assets"
+    PREFIX "/"
+    FILES assets/arcane.png
+)
+
 if(WIN32)
+    set(ARCANE_ICON_FILE "${CMAKE_CURRENT_SOURCE_DIR}/assets/arcane.ico")
+    configure_file(arcane.rc.in "${CMAKE_CURRENT_BINARY_DIR}/arcane.rc" @ONLY)
+    target_sources(arcane PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/arcane.rc")
     set_target_properties(arcane PROPERTIES WIN32_EXECUTABLE TRUE)
+endif()
+
+include(CTest)
+if(BUILD_TESTING)
+    qt_add_executable(arcane_theme_tests
+        tests/ThemeManagerTests.cpp
+        src/ThemeManager.h
+        src/ThemeManager.cpp
+    )
+    target_include_directories(arcane_theme_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(arcane_theme_tests PRIVATE Qt6::Widgets)
+    add_test(NAME arcane_theme_regression COMMAND arcane_theme_tests)
 endif()
