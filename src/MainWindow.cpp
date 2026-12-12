@@ -1388,6 +1388,8 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
     const int index = m_tabs->addTab(page, privateMode ? "◉ Private" : "New tab");
     m_tabs->tabBar()->setTabVisible(index, true);
     m_tabs->setCurrentIndex(index);
+    if (m_contentStack && m_contentStack->currentWidget() != m_tabs)
+        m_contentStack->setCurrentWidget(m_tabs);
     syncSidebarTabs();
     if (url.scheme() == "arcane") {
         view->setHtml(newTabHtml(m_darkTheme, m_searchEngine), QUrl("arcane://newtab"));
