@@ -1519,6 +1519,13 @@ void MainWindow::buildNotesWorkspace(QWidget *parent)
     auto *left = new QWidget(split); left->setMinimumWidth(220); left->setMaximumWidth(310);
     auto *ll = new QVBoxLayout(left); ll->setContentsMargins(0,8,12,0);
     m_notesSearch = new QLineEdit(left); m_notesSearch->setPlaceholderText("Search all notes…"); m_notesSearch->setObjectName("addressBar");
+    auto *folderRow = new QHBoxLayout;
+    m_notesFolderFilter = new QComboBox(left);
+    m_notesFolderFilter->setObjectName("notesFolderFilter");
+    m_notesFolderFilter->addItem("All folders");
+    auto *newFolder = new QPushButton("+ Folder",left);
+    folderRow->addWidget(m_notesFolderFilter,1);
+    folderRow->addWidget(newFolder);
     auto *label = new QLabel("PAGES",left); label->setObjectName("sectionLabel");
     auto *viewRow = new QHBoxLayout;
     auto *pagesButton = new QPushButton("Pages",left); pagesButton->setObjectName("notesPagesButton");
@@ -1527,11 +1534,17 @@ void MainWindow::buildNotesWorkspace(QWidget *parent)
     m_notesList = new QListWidget(left); m_notesList->setObjectName("sidebarTabs"); m_notesList->setFrameShape(QFrame::NoFrame);
     auto *restore = new QPushButton("Restore page",left); restore->setObjectName("notesRestoreButton"); restore->hide();
     auto *remove = new QPushButton("Move to trash",left); remove->setObjectName("notesDeleteButton");
-    ll->addWidget(m_notesSearch); ll->addWidget(label); ll->addLayout(viewRow); ll->addWidget(m_notesList,1); ll->addWidget(restore); ll->addWidget(remove);
+    ll->addWidget(m_notesSearch); ll->addLayout(folderRow); ll->addWidget(label); ll->addLayout(viewRow); ll->addWidget(m_notesList,1); ll->addWidget(restore); ll->addWidget(remove);
     connect(pagesButton,&QPushButton::clicked,this,[this]{m_showNotesTrash=false;refreshNotesList();});
     connect(trashButton,&QPushButton::clicked,this,[this]{m_showNotesTrash=true;refreshNotesList();});
     auto *right = new QWidget(split); auto *rl = new QVBoxLayout(right); rl->setContentsMargins(20,8,4,0);
     m_notesTitle = new QLineEdit(right); m_notesTitle->setPlaceholderText("Untitled"); m_notesTitle->setStyleSheet("font-size:30px;font-weight:750;border:0;background:transparent;padding:8px 0;");
+    auto *folderMeta = new QHBoxLayout;
+    folderMeta->addWidget(new QLabel("Folder",right));
+    m_noteFolderSelector = new QComboBox(right);
+    m_noteFolderSelector->setObjectName("noteFolderSelector");
+    folderMeta->addWidget(m_noteFolderSelector);
+    folderMeta->addStretch();
     auto *meta = new QLabel("Saved automatically · Stored locally on this device",right); meta->setStyleSheet("color:#9993a3;font-size:11px;background:transparent;");
     auto *tools = new QToolBar(right); tools->setMovable(false); tools->setStyleSheet("QToolBar{border:0;spacing:5px;background:transparent;} QToolButton{padding:7px 10px;border-radius:7px;}");
     m_notesEditor = new SlashNotesEditor(right); m_notesEditor->setAcceptRichText(true); m_notesEditor->setPlaceholderText("Start writing…  ·  Type / for blocks");
@@ -1562,7 +1575,7 @@ void MainWindow::buildNotesWorkspace(QWidget *parent)
         else if(command=="divider")cursor.insertHtml("<hr/>");
         m_notesEditor->setFocus();
     });
-    rl->addWidget(m_notesTitle);rl->addWidget(meta);rl->addWidget(tools);rl->addWidget(m_notesEditor,1);
+    rl->addWidget(m_notesTitle);rl->addLayout(folderMeta);rl->addWidget(meta);rl->addWidget(tools);rl->addWidget(m_notesEditor,1);
     split->addWidget(left);split->addWidget(right);split->setStretchFactor(1,1);split->setSizes({245,760});root->addWidget(split,1);
     auto *timer=new QTimer(parent);timer->setSingleShot(true);timer->setInterval(700);
     auto save=[this]{
@@ -1578,6 +1591,31 @@ void MainWindow::buildNotesWorkspace(QWidget *parent)
     connect(m_notesTitle,&QLineEdit::textChanged,parent,[timer]{timer->start();});
     connect(m_notesEditor,&QTextEdit::textChanged,parent,[timer]{timer->start();});
     connect(m_notesSearch,&QLineEdit::textChanged,this,[this]{refreshNotesList();});
+    connect(m_notesFolderFilter,&QComboBox::currentTextChanged,this,[this]{refreshNotesList();});
+    connect(newFolder,&QPushButton::clicked,this,[this]{
+        bool ok=false;
+        const QString name=QInputDialog::getText(this,"New notes folder","Folder name:",
+            QLineEdit::Normal,QString(),&ok).trimmed();
+        if(!ok||name.isEmpty())return;
+        QSettings st;
+        const QString key="browser/noteFolders/"+QString::fromLatin1(QUrl::toPercentEncoding(m_currentWorkspace));
+        QStringList folders=st.value(key).toStringList();
+        for(const QString &folder:folders)if(folder.compare(name,Qt::CaseInsensitive)==0){
+            QMessageBox::information(this,"Folder exists","A folder with that name already exists.");
+            return;
+        }
+        folders.append(name);
+        st.setValue(key,folders);
+        refreshNotesList();
+        m_notesFolderFilter->setCurrentText(name);
+    });
+    connect(m_noteFolderSelector,&QComboBox::currentTextChanged,this,[this](const QString &folder){
+        if(m_selectedNoteId.isEmpty()||folder.isEmpty())return;
+        QSettings st;QVariantList ns=st.value("browser/notes").toList();
+        for(int i=0;i<ns.size();++i){QVariantMap n=ns[i].toMap();if(n.value("id").toString()==m_selectedNoteId){n["folder"]=folder;ns[i]=n;break;}}
+        st.setValue("browser/notes",ns);
+        refreshNotesList();
+    });
     connect(m_notesList,&QListWidget::currentRowChanged,this,[this,timer,restore,remove](int row){
         if(row<0){restore->hide();return;}timer->stop();
         if(!m_selectedNoteId.isEmpty()){
@@ -1589,12 +1627,22 @@ void MainWindow::buildNotesWorkspace(QWidget *parent)
             m_selectedNoteId=id;restore->setVisible(n.value("trashed").toBool());
             remove->setText(n.value("trashed").toBool()?"Delete permanently":"Move to trash");
             m_notesTitle->setText(n.value("title","Untitled").toString());
+            {
+                QSignalBlocker folderSignals(m_noteFolderSelector);
+                m_noteFolderSelector->clear();
+                QStringList folders=QSettings().value("browser/noteFolders/"+QString::fromLatin1(QUrl::toPercentEncoding(m_currentWorkspace))).toStringList();
+                if(!folders.contains("General"))folders.prepend("General");
+                const QString currentFolder=n.value("folder","General").toString();
+                if(!folders.contains(currentFolder))folders.append(currentFolder);
+                m_noteFolderSelector->addItems(folders);
+                m_noteFolderSelector->setCurrentText(currentFolder);
+            }
             if(n.contains("html"))m_notesEditor->setHtml(n.value("html").toString());else m_notesEditor->setPlainText(n.value("body").toString());break;}
     });
     connect(create,&QPushButton::clicked,this,[this]{
         m_showNotesTrash=false;
         QSettings st;QVariantList ns=st.value("browser/notes").toList();const QString id=QUuid::createUuid().toString(QUuid::WithoutBraces);
-        ns.append(QVariantMap{{"id",id},{"title","Untitled"},{"body",""},{"html",""},{"workspace",m_currentWorkspace},{"folder","General"}});
+        ns.append(QVariantMap{{"id",id},{"title","Untitled"},{"body",""},{"html",""},{"workspace",m_currentWorkspace},{"folder",m_notesFolderFilter->currentText()=="All folders"||m_notesFolderFilter->currentText().isEmpty()?"General":m_notesFolderFilter->currentText()}});
         st.setValue("browser/notes",ns);refreshNotesList();
         for(int i=0;i<m_notesList->count();++i)if(m_notesList->item(i)->data(Qt::UserRole).toString()==id){m_notesList->setCurrentRow(i);break;}
         m_notesTitle->setFocus();m_notesTitle->selectAll();
