@@ -4,6 +4,10 @@
 
 > **Status: active prototype, not production-ready.** The code now contains substantially more than the initial browser shell, but the latest combined changes still require a successful Windows CI build and manual runtime testing before a release candidate.
 
+## Interface direction
+
+ARCANE's desktop shell is being redesigned around a vertical workspace-and-tab sidebar, compact browser chrome, a calmer dark/light palette, and a distinct ARCANE application icon. The implementation is native Qt 6 on Windows; it adapts familiar Arc-style interaction patterns without shipping macOS-only AppKit code or Arc/Cra branding.
+
 ## Implemented in the current source
 
 - Qt WebEngine page rendering, tabs, navigation, Google/Bing/DuckDuckGo/Brave Search address-bar providers, and keyboard shortcuts.
@@ -38,6 +42,8 @@
 - **Initial target:** Windows 10/11, 64-bit
 
 ## Build and packaging
+
+Before configuring a local Windows build, generate the application icon with `python -m pip install pillow` followed by `python tools/build_icon.py`. The Windows CI workflow does this automatically.
 
 GitHub Actions builds ARCANE on Windows and packages a per-user installer with Inno Setup. Do not treat an artifact from an older commit as a current release: use only the installer artifact associated with the latest successful workflow run.
 

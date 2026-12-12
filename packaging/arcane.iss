@@ -3,6 +3,7 @@ AppId={{A8D4B6D0-1B77-4C82-9F32-5D9C3A0E7F21}
 AppName=ARCANE
 AppVersion=0.1.0
 AppPublisher=Hatem Dardour
+SetupIconFile=..\assets\arcane.ico
 DefaultDirName={localappdata}\Programs\ARCANE
 DefaultGroupName=ARCANE
 DisableProgramGroupPage=yes
