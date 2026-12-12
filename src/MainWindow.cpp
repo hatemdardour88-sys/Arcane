@@ -92,6 +92,9 @@
 #include <QMouseEvent>
 #include <QWindow>
 #ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #include <windowsx.h>
 #endif
@@ -406,7 +409,6 @@ void MainWindow::buildInterface()
     auto *titleBrand = new QLabel("ARCANE", titleBar);
     titleBrand->setObjectName("windowTitleBrand");
     titleBrand->setText("◈  ARCANE");
-    titleBrand->setStyleSheet("font-size:11px;font-weight:800;letter-spacing:1.5px;background:transparent;color:#c9c2d0;");
     titleLayout->addWidget(titleBrand);
     auto *dragArea = new WindowDragArea(this, titleBar);
     titleLayout->addWidget(dragArea, 1);
