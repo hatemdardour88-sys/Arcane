@@ -1166,7 +1166,7 @@ void MainWindow::applyMemoryPolicy()
             const bool selectedTab = (i == m_tabs->currentIndex());
             // Qt's recommendation protects audible/media pages from being
             // frozen while a call or playback is active in a background tab.
-            const bool mediaNeedsPage = view->page()->property("keepActiveForMedia").toBool() ||
+            const bool mediaNeedsPage =
                 view->page()->recommendedState() == QWebEnginePage::LifecycleState::Active;
             const auto target = (selectedTab || mediaNeedsPage)
                 ? QWebEnginePage::LifecycleState::Active
@@ -1255,10 +1255,6 @@ void MainWindow::toggleSplitView()
                 granted = prompt.clickedButton() == allow;
                 if (!privateMode) permissionSettings.setValue(decisionKey, granted);
             }
-            if (granted && (feature == QWebEnginePage::MediaAudioCapture ||
-                feature == QWebEnginePage::MediaVideoCapture ||
-                feature == QWebEnginePage::MediaAudioVideoCapture))
-                webPage->setProperty("keepActiveForMedia", true);
             webPage->setFeaturePermission(origin, feature,
                 granted ? QWebEnginePage::PermissionGrantedByUser : QWebEnginePage::PermissionDeniedByUser);
         });
@@ -1354,10 +1350,6 @@ void MainWindow::addTab(const QUrl &url, bool privateMode)
                 granted = prompt.clickedButton() == allow;
                 if (!privateMode) permissionSettings.setValue(decisionKey, granted);
             }
-            if (granted && (feature == QWebEnginePage::MediaAudioCapture ||
-                feature == QWebEnginePage::MediaVideoCapture ||
-                feature == QWebEnginePage::MediaAudioVideoCapture))
-                webPage->setProperty("keepActiveForMedia", true);
             webPage->setFeaturePermission(origin, feature,
                 granted ? QWebEnginePage::PermissionGrantedByUser : QWebEnginePage::PermissionDeniedByUser);
         });
