@@ -14,6 +14,7 @@
 #include <QtMath>
 #include <QSignalBlocker>
 #include <QApplication>
+#include <QScreen>
 #include <QPalette>
 #include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
@@ -464,8 +465,19 @@ h1{font-size:44px;line-height:1.08;letter-spacing:-.055em;margin:20px 0 10px;fon
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 {
     setWindowFlags(Qt::Window | Qt::FramelessWindowHint);
-    resize(1440, 900);
-    setMinimumSize(980, 640);
+    if (QScreen *screen = QApplication::primaryScreen()) {
+        const QRect available = screen->availableGeometry();
+        const int minWidth = qMax(760, qMin(980, available.width() - 24));
+        const int minHeight = qMax(560, qMin(640, available.height() - 24));
+        setMinimumSize(minWidth, minHeight);
+        const int width = qBound(minWidth, qMin(1440, available.width() - 24), 1440);
+        const int height = qBound(minHeight, qMin(900, available.height() - 24), 900);
+        resize(width, height);
+        move(available.center() - QPoint(width / 2, height / 2));
+    } else {
+        setMinimumSize(980, 640);
+        resize(1200, 800);
+    }
     setWindowIcon(QIcon(":/assets/arcane.png"));
     QSettings appearanceSettings;
     m_themeMode = appearanceSettings.value("appearance/mode", "Dark").toString();
