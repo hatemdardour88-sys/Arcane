@@ -93,7 +93,7 @@ class MontraStore extends ChangeNotifier {
     await _saveData(); notifyListeners();
   }
   Future<void> archiveAccount(String id) async {
-    if(transactions.any((t)=>t.accountId==id)||transfers.any((t)=>t.fromAccountId==id||t.toAccountId==id)) throw StateError('Move or remove this account’s activity before archiving it.');
+    if(transactions.any((t)=>t.accountId==id)||transfers.any((t)=>t.fromAccountId==id||t.toAccountId==id)||recurring.any((r)=>r.accountId==id)) throw StateError('Move or remove this account’s activity before archiving it.');
     final i=accounts.indexWhere((a)=>a.id==id); if(i<0)return;
     final a=accounts[i];
     accounts[i]=MontraAccount(id:a.id,name:a.name,kind:a.kind,openingBalance:a.openingBalance,currency:a.currency,isArchived:true);
@@ -169,7 +169,9 @@ class MontraStore extends ChangeNotifier {
     final tr=decode('transfers',MontraTransfer.fromJson);
     if(ac.isEmpty)throw const FormatException('Backup must contain at least one account.');
     for(final t in tx){_validateAmount(t.amount);if(!ac.any((a)=>a.id==t.accountId))throw const FormatException('A transaction references a missing account.');}
-    for(final t in tr){_validateAmount(t.amount);if(!ac.any((a)=>a.id==t.fromAccountId)||!ac.any((a)=>a.id==t.toAccountId))throw const FormatException('A transfer references a missing account.');}
+    for(final t in tr){_validateAmount(t.amount);if(t.fromAccountId==t.toAccountId||!ac.any((a)=>a.id==t.fromAccountId)||!ac.any((a)=>a.id==t.toAccountId))throw const FormatException('A transfer references an invalid account.');}
+    for(final b in bu){_validateAmount(b.monthlyLimit);}
+    for(final r in re){_validateAmount(r.amount);if(!ac.any((a)=>a.id==r.accountId))throw const FormatException('A recurring rule references a missing account.');}
     transactions..clear()..addAll(tx);accounts..clear()..addAll(ac);budgets..clear()..addAll(bu);recurring..clear()..addAll(re);transfers..clear()..addAll(tr);
     currency = root['currency'] as String? ?? currency;isDark=root['isDark'] as bool? ??isDark;
     await _preferences.setString(_currencyKey,currency);await _preferences.setBool(_themeKey,isDark);
@@ -180,11 +182,16 @@ class MontraStore extends ChangeNotifier {
   Future<void> setCurrency(String value) async {currency=value;await _preferences.setString(_currencyKey,value);notifyListeners();}
 
   void _readData(Map<String,dynamic> root){
-    transactions.addAll(_decodeList(root['transactions'],MontraTransaction.fromJson));
-    accounts..clear()..addAll(_decodeList(root['accounts'],MontraAccount.fromJson));
-    budgets.addAll(_decodeList(root['budgets'],MontraBudget.fromJson));
-    recurring.addAll(_decodeList(root['recurring'],MontraRecurring.fromJson));
-    transfers.addAll(_decodeList(root['transfers'],MontraTransfer.fromJson));
+    final savedTransactions = _decodeList(root['transactions'],MontraTransaction.fromJson);
+    final savedAccounts = _decodeList(root['accounts'],MontraAccount.fromJson);
+    final savedBudgets = _decodeList(root['budgets'],MontraBudget.fromJson);
+    final savedRecurring = _decodeList(root['recurring'],MontraRecurring.fromJson);
+    final savedTransfers = _decodeList(root['transfers'],MontraTransfer.fromJson);
+    transactions.addAll(savedTransactions);
+    accounts..clear()..addAll(savedAccounts);
+    budgets.addAll(savedBudgets);
+    recurring.addAll(savedRecurring);
+    transfers.addAll(savedTransfers);
   }
   List<T> _decodeList<T>(Object? raw,T Function(Map<String,dynamic>) factory){
     if(raw is! List)return [];
@@ -209,7 +216,7 @@ class MontraStore extends ChangeNotifier {
         return DateTime(n.year,n.month,d.day.clamp(1,last).toInt(),d.hour,d.minute);
       case RecurrenceFrequency.yearly:
         final y=d.year+1;final last=DateTime(y,d.month+1,0).day;
-        return DateTime(y,d.month,d.day.clamp(1,last),d.hour,d.minute);
+        return DateTime(y,d.month,d.day.clamp(1,last).toInt(),d.hour,d.minute);
     }
   }
   static void _validateAmount(double amount){
