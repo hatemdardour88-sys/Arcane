@@ -56,7 +56,8 @@ class MontraStore extends ChangeNotifier {
   List<MontraAccount> get activeAccounts => accounts.where((a) => !a.isArchived).toList();
 
   double accountBalance(String id) {
-    final account = accounts.where((a) => a.id == id).firstOrNull;
+    MontraAccount? account;
+    for (final item in accounts) { if (item.id == id) { account = item; break; } }
     if (account == null) return 0;
     final activity = transactions.where((t) => t.accountId == id).fold<double>(0,(s,t)=>s+(t.type == TransactionType.income ? t.amount : -t.amount));
     final sent = transfers.where((t)=>t.fromAccountId==id).fold<double>(0,(s,t)=>s+t.amount);
@@ -170,7 +171,7 @@ class MontraStore extends ChangeNotifier {
     for(final t in tx){_validateAmount(t.amount);if(!ac.any((a)=>a.id==t.accountId))throw const FormatException('A transaction references a missing account.');}
     for(final t in tr){_validateAmount(t.amount);if(!ac.any((a)=>a.id==t.fromAccountId)||!ac.any((a)=>a.id==t.toAccountId))throw const FormatException('A transfer references a missing account.');}
     transactions..clear()..addAll(tx);accounts..clear()..addAll(ac);budgets..clear()..addAll(bu);recurring..clear()..addAll(re);transfers..clear()..addAll(tr);
-    currency=root['currency'] as String???currency;isDark=root['isDark'] as bool? ??isDark;
+    currency = root['currency'] as String? ?? currency;isDark=root['isDark'] as bool? ??isDark;
     await _preferences.setString(_currencyKey,currency);await _preferences.setBool(_themeKey,isDark);
     await _saveData();notifyListeners();
   }
@@ -205,7 +206,7 @@ class MontraStore extends ChangeNotifier {
       case RecurrenceFrequency.monthly:
         final n=d.month==12?DateTime(d.year+1,1,1):DateTime(d.year,d.month+1,1);
         final last=DateTime(n.year,n.month+1,0).day;
-        return DateTime(n.year,n.month,d.day.clamp(1,last),d.hour,d.minute);
+        return DateTime(n.year,n.month,d.day.clamp(1,last).toInt(),d.hour,d.minute);
       case RecurrenceFrequency.yearly:
         final y=d.year+1;final last=DateTime(y,d.month+1,0).day;
         return DateTime(y,d.month,d.day.clamp(1,last),d.hour,d.minute);
