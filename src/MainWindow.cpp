@@ -2,6 +2,9 @@
 
 #include <QAction>
 #include <QIcon>
+#include <QPainter>
+#include <QPainterPath>
+#include <QPixmap>
 #include <QSignalBlocker>
 #include <QApplication>
 #include <QPalette>
@@ -177,6 +180,71 @@ void applySecureWebSettings(QWebEngineView *view)
     settings->setAttribute(QWebEngineSettings::NavigateOnDropEnabled, false);
 }
 
+QIcon makeSidebarIcon(const QString &name)
+{
+    QPixmap pixmap(24, 24);
+    pixmap.fill(Qt::transparent);
+    QPainter p(&pixmap);
+    p.setRenderHint(QPainter::Antialiasing);
+    QPen pen(QColor("#9b91a6"), 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    p.setPen(pen);
+    p.setBrush(Qt::NoBrush);
+    QPainterPath path;
+    if (name == "home") {
+        path.moveTo(3.5, 10.5); path.lineTo(12, 3.8); path.lineTo(20.5, 10.5);
+        path.moveTo(6.5, 9.5); path.lineTo(6.5, 20); path.lineTo(17.5, 20); path.lineTo(17.5, 9.5);
+        path.moveTo(10, 20); path.lineTo(10, 14); path.lineTo(14, 14); path.lineTo(14, 20);
+        p.drawPath(path);
+    } else if (name == "note") {
+        p.drawRoundedRect(QRectF(5, 3.5, 14, 17), 2.5, 2.5);
+        p.drawLine(8, 8, 16, 8); p.drawLine(8, 12, 16, 12); p.drawLine(8, 16, 14, 16);
+    } else if (name == "bookmark") {
+        path.moveTo(6, 4); path.lineTo(18, 4); path.lineTo(18, 20); path.lineTo(12, 16); path.lineTo(6, 20); path.closeSubpath();
+        p.drawPath(path);
+    } else if (name == "history") {
+        p.drawEllipse(QRectF(4, 4, 16, 16)); p.drawLine(12, 7, 12, 12); p.drawLine(12, 12, 16, 14);
+        p.drawLine(3, 5, 3, 9); p.drawLine(3, 5, 7, 5);
+    } else if (name == "download") {
+        p.drawLine(12, 3, 12, 15); p.drawLine(7, 10, 12, 15); p.drawLine(17, 10, 12, 15);
+        path.moveTo(4, 17); path.lineTo(4, 20); path.lineTo(20, 20); path.lineTo(20, 17); p.drawPath(path);
+    } else if (name == "import") {
+        p.drawLine(3, 7, 13, 7); p.drawLine(9, 3, 13, 7); p.drawLine(9, 11, 13, 7);
+        path.moveTo(14, 11); path.lineTo(14, 19); path.lineTo(20, 19); path.lineTo(20, 11); p.drawPath(path);
+    } else if (name == "shield" || name == "privacy") {
+        path.moveTo(12, 3); path.lineTo(19, 6); path.lineTo(18, 14); path.quadTo(16, 19, 12, 21);
+        path.quadTo(8, 19, 6, 14); path.lineTo(5, 6); path.closeSubpath(); p.drawPath(path);
+        p.drawLine(9, 12, 11, 14); p.drawLine(11, 14, 15, 9);
+    } else if (name == "appearance") {
+        p.drawEllipse(QRectF(4, 4, 16, 16)); p.drawLine(12, 4, 12, 20);
+    } else if (name == "sparkles") {
+        path.moveTo(12, 3); path.lineTo(14, 10); path.lineTo(21, 12); path.lineTo(14, 14); path.lineTo(12, 21); path.lineTo(10, 14); path.lineTo(3, 12); path.lineTo(10, 10); path.closeSubpath();
+        p.drawPath(path);
+    } else if (name == "settings") {
+        p.drawEllipse(QRectF(8, 8, 8, 8)); p.drawEllipse(QRectF(10.5, 10.5, 3, 3));
+        for (int i = 0; i < 8; ++i) { const qreal a = i * 3.141592653589793 / 4.0; p.drawLine(QPointF(12 + 5.2 * qCos(a), 12 + 5.2 * qSin(a)), QPointF(12 + 8.5 * qCos(a), 12 + 8.5 * qSin(a))); }
+    } else if (name == "help") {
+        p.drawEllipse(QRectF(4, 4, 16, 16)); p.drawText(QRectF(4, 3, 16, 18), Qt::AlignCenter, "?");
+    } else if (name == "sidebar") {
+        p.drawRoundedRect(QRectF(3, 4, 18, 16), 2, 2); p.drawLine(9, 4, 9, 20);
+    } else if (name == "back" || name == "forward") {
+        const bool back = name == "back";
+        p.drawLine(back ? 19 : 5, 12, back ? 5 : 19, 12);
+        p.drawLine(back ? 5 : 19, 12, back ? 11 : 13, 6);
+        p.drawLine(back ? 5 : 19, 12, back ? 11 : 13, 18);
+    } else if (name == "reload") {
+        p.drawArc(QRectF(4, 4, 16, 16), 35 * 16, 285 * 16);
+        p.drawLine(16, 4, 20, 5); p.drawLine(20, 5, 19, 9);
+    } else if (name == "split") {
+        p.drawRoundedRect(QRectF(3, 4, 18, 16), 2, 2); p.drawLine(12, 4, 12, 20);
+    } else if (name == "private") {
+        path.moveTo(2.5, 12); path.quadTo(12, 2, 21.5, 12); path.quadTo(12, 22, 2.5, 12); p.drawPath(path);
+        p.drawEllipse(QRectF(9, 9, 6, 6));
+    } else if (name == "new") {
+        p.drawLine(12, 4, 12, 20); p.drawLine(4, 12, 20, 12);
+    }
+    return QIcon(pixmap);
+}
+
 QString newTabHtml(bool dark, const QString &searchEngine)
 {
     const QString background = dark ? "#17151d" : "#f5f3f8";
@@ -290,8 +358,10 @@ void MainWindow::buildInterface()
     brand->setCursor(Qt::PointingHandCursor);
     side->addWidget(brand);
 
-    auto *newTabButton = new QPushButton("+   New tab", m_sidebar);
+    auto *newTabButton = new QPushButton("New tab", m_sidebar);
     newTabButton->setObjectName("sideAction");
+    newTabButton->setIcon(makeSidebarIcon("new"));
+    newTabButton->setIconSize(QSize(17, 17));
     connect(newTabButton, &QPushButton::clicked, this, [this] { addTab(); });
     side->addWidget(newTabButton);
 
@@ -362,9 +432,13 @@ void MainWindow::buildInterface()
         }
     });
 
-    auto *home = new QPushButton("⌂   Home", m_sidebar);
-    auto *notes = new QPushButton("▤   Notes", m_sidebar);
-    auto *bookmarks = new QPushButton("☆   Bookmarks", m_sidebar);
+    auto *home = new QPushButton("Home", m_sidebar);
+    auto *notes = new QPushButton("Notes", m_sidebar);
+    auto *bookmarks = new QPushButton("Bookmarks", m_sidebar);
+    home->setIcon(makeSidebarIcon("home"));
+    notes->setIcon(makeSidebarIcon("note"));
+    bookmarks->setIcon(makeSidebarIcon("bookmark"));
+    for (auto *button : {home, notes, bookmarks}) button->setIconSize(QSize(17, 17));
     for (auto *button : {home, notes, bookmarks}) {
         button->setObjectName("navItem");
         side->addWidget(button);
@@ -372,44 +446,62 @@ void MainWindow::buildInterface()
     connect(home, &QPushButton::clicked, this, [this] { addTab(); });
     connect(notes, &QPushButton::clicked, this, &MainWindow::showNotesManager);
     connect(bookmarks, &QPushButton::clicked, this, &MainWindow::showBookmarksManager);
-    auto *history = new QPushButton("◷   History", m_sidebar);
+    auto *history = new QPushButton("History", m_sidebar);
+    history->setIcon(makeSidebarIcon("history"));
+    history->setIconSize(QSize(17, 17));
     history->setObjectName("navItem");
     side->insertWidget(side->indexOf(home) + 3, history);
     connect(history, &QPushButton::clicked, this, &MainWindow::showHistoryManager);
-    auto *downloads = new QPushButton("↓   Downloads", m_sidebar);
+    auto *downloads = new QPushButton("Downloads", m_sidebar);
+    downloads->setIcon(makeSidebarIcon("download"));
+    downloads->setIconSize(QSize(17, 17));
     downloads->setObjectName("navItem");
     side->addWidget(downloads);
     connect(downloads, &QPushButton::clicked, this, &MainWindow::showDownloadsManager);
-    auto *import = new QPushButton("⇧   Import browser data", m_sidebar);
+    auto *import = new QPushButton("Import browser data", m_sidebar);
+    import->setIcon(makeSidebarIcon("import"));
+    import->setIconSize(QSize(17, 17));
     import->setObjectName("navItem");
     side->addWidget(import);
     connect(import, &QPushButton::clicked, this, &MainWindow::importBrowserData);
-    auto *permissions = new QPushButton("♙   Site permissions", m_sidebar);
+    auto *permissions = new QPushButton("Site permissions", m_sidebar);
+    permissions->setIcon(makeSidebarIcon("shield"));
+    permissions->setIconSize(QSize(17, 17));
     permissions->setObjectName("navItem");
     side->addWidget(permissions);
     connect(permissions, &QPushButton::clicked, this, &MainWindow::manageSitePermissions);
     side->addStretch();
 
-    auto *theme = new QPushButton("◐   Toggle appearance", m_sidebar);
+    auto *theme = new QPushButton("Toggle appearance", m_sidebar);
+    theme->setIcon(makeSidebarIcon("appearance"));
+    theme->setIconSize(QSize(17, 17));
     theme->setObjectName("navItem");
     connect(theme, &QPushButton::clicked, this, [this] {
         const QStringList modes = {"Dark", "Light", "System"};
         const int current = modes.indexOf(m_themeMode);
         setThemeMode(modes[(current + 1) % modes.size()]);
     });
-    auto *homeSettings = new QPushButton("✦   Customize home", m_sidebar);
+    auto *homeSettings = new QPushButton("Customize home", m_sidebar);
+    homeSettings->setIcon(makeSidebarIcon("sparkles"));
+    homeSettings->setIconSize(QSize(17, 17));
     homeSettings->setObjectName("navItem");
     side->addWidget(homeSettings);
     connect(homeSettings, &QPushButton::clicked, this, &MainWindow::customizeHomePage);
-    auto *browserSettings = new QPushButton("⚙   Browser settings", m_sidebar);
+    auto *browserSettings = new QPushButton("Browser settings", m_sidebar);
+    browserSettings->setIcon(makeSidebarIcon("settings"));
+    browserSettings->setIconSize(QSize(17, 17));
     browserSettings->setObjectName("navItem");
     side->addWidget(browserSettings);
     connect(browserSettings, &QPushButton::clicked, this, &MainWindow::manageBrowserSettings);
-    auto *privacy = new QPushButton("⚑   Privacy settings", m_sidebar);
+    auto *privacy = new QPushButton("Privacy settings", m_sidebar);
+    privacy->setIcon(makeSidebarIcon("privacy"));
+    privacy->setIconSize(QSize(17, 17));
     privacy->setObjectName("navItem");
     side->addWidget(privacy);
     connect(privacy, &QPushButton::clicked, this, &MainWindow::showPrivacySettings);
-    auto *help = new QPushButton("?   Replay introduction", m_sidebar);
+    auto *help = new QPushButton("Replay introduction", m_sidebar);
+    help->setIcon(makeSidebarIcon("help"));
+    help->setIconSize(QSize(17, 17));
     help->setObjectName("navItem");
     side->addWidget(help);
     connect(help, &QPushButton::clicked, this, [this] { showFirstRunTutorial(true); });
@@ -425,31 +517,34 @@ void MainWindow::buildInterface()
     bar->setContentsMargins(0, 0, 0, 0);
     bar->setSpacing(7);
 
-    auto makeTool = [toolbar, bar](const QString &label, const QString &name) {
+    auto makeTool = [toolbar, bar](const QString &glyph, const QString &name) {
         auto *button = new QToolButton(toolbar);
-        button->setText(label);
+        button->setIcon(makeSidebarIcon(glyph));
+        button->setIconSize(QSize(18, 18));
+        button->setToolButtonStyle(Qt::ToolButtonIconOnly);
         button->setObjectName(name);
+        button->setToolTip(glyph.left(1).toUpper() + glyph.mid(1));
         button->setCursor(Qt::PointingHandCursor);
-        button->setFixedSize(34, 32);
+        button->setFixedSize(36, 34);
         bar->addWidget(button);
         return button;
     };
-    auto *sidebarToggle = makeTool("☰", "chromeButton");
-    auto *back = makeTool("←", "chromeButton");
-    auto *forward = makeTool("→", "chromeButton");
-    auto *reload = makeTool("↻", "chromeButton");
+    auto *sidebarToggle = makeTool("sidebar", "chromeButton");
+    auto *back = makeTool("back", "chromeButton");
+    auto *forward = makeTool("forward", "chromeButton");
+    auto *reload = makeTool("reload", "chromeButton");
     m_address = new QLineEdit(toolbar);
     m_address->setObjectName("addressBar");
     m_address->setPlaceholderText(QString("Search %1 or enter an address").arg(m_searchEngine));
     m_address->setClearButtonEnabled(true);
     bar->addWidget(m_address, 1);
-    auto *split = makeTool("◫", "chromeButton");
+    auto *split = makeTool("split", "chromeButton");
     split->setToolTip("Toggle Split View (Ctrl+Shift+\\)");
     connect(split, &QToolButton::clicked, this, &MainWindow::toggleSplitView);
-    auto *privateTab = makeTool("◉", "chromeButton");
+    auto *privateTab = makeTool("private", "chromeButton");
     privateTab->setToolTip("New private tab");
     connect(privateTab, &QToolButton::clicked, this, &MainWindow::addPrivateTab);
-    auto *newTab = makeTool("+", "chromeButton");
+    auto *newTab = makeTool("new", "chromeButton");
     connect(sidebarToggle, &QToolButton::clicked, this, &MainWindow::toggleSidebar);
     connect(back, &QToolButton::clicked, this, [this] { if (currentView()) currentView()->back(); });
     connect(forward, &QToolButton::clicked, this, [this] { if (currentView()) currentView()->forward(); });
