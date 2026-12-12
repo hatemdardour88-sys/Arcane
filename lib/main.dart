@@ -1,4 +1,10 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:cross_file/cross_file.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:intl/intl.dart';
 import 'data/montra_store.dart';
 import 'models/montra_transaction.dart';
@@ -733,8 +739,79 @@ Future<void> showSettings(BuildContext context, MontraStore store) async {
           onChanged: (value) { if (value != null) store.setCurrency(value); },
         ),
         const SizedBox(height: 18),
+        const Text('Local backup'),
+        const SizedBox(height: 6),
+        Text('Export a copy of your data or restore it from a MONTRA JSON backup. Backup files are not encrypted; keep them private.', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(child: OutlinedButton.icon(
+            onPressed: () => _exportBackup(context, store),
+            icon: const Icon(Icons.ios_share_rounded), label: const Text('Export'),
+          )),
+          const SizedBox(width: 10),
+          Expanded(child: OutlinedButton.icon(
+            onPressed: () => _importBackup(context, store),
+            icon: const Icon(Icons.file_open_outlined), label: const Text('Restore'),
+          )),
+        ]),
+        const SizedBox(height: 18),
         Text('Your financial records stay on this device. MONTRA does not connect to your bank.', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
       ]),
     )),
   );
+}
+
+Future<void> _exportBackup(BuildContext context, MontraStore store) async {
+  try {
+    final directory = await getTemporaryDirectory();
+    final stamp = DateFormat('yyyyMMdd-HHmm').format(DateTime.now());
+    final file = File('${directory.path}/montra-backup-$stamp.json');
+    await file.writeAsString(store.exportBackupJson(), flush: true);
+    await Share.shareXFiles(
+      [XFile(file.path, mimeType: 'application/json')],
+      subject: 'MONTRA local backup',
+      text: 'MONTRA financial data backup. Keep this file private.',
+    );
+  } catch (error) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not export backup: $error')));
+    }
+  }
+}
+
+Future<void> _importBackup(BuildContext context, MontraStore store) async {
+  try {
+    final picked = await FilePicker.platform.pickFiles(
+      type: FileType.custom, allowedExtensions: ['json'], withData: true,
+    );
+    if (picked == null || picked.files.isEmpty) return;
+    final selected = picked.files.single;
+    final bytes = selected.bytes;
+    final source = bytes != null
+      ? utf8.decode(bytes)
+      : selected.path != null
+        ? await File(selected.path!).readAsString()
+        : throw const FormatException('The selected file could not be read.');
+    if (!context.mounted) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Restore MONTRA backup?'),
+        content: const Text('Restoring replaces the current MONTRA data on this device. Export a backup of your current data first if you may need it.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Replace data')),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    await store.importBackupJson(source);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Backup restored successfully.')));
+    }
+  } catch (error) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not restore backup: $error')));
+    }
+  }
 }
