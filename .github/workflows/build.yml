@@ -99,15 +99,15 @@ jobs:
           for path in matches:
               source = path.read_text()
               updated, count = re.subn(
-                  r"(compileSdkVersion\\s+|compileSdk\\s*=\\s*)[0-9]+",
-                  r"\\g<1>36",
+                  r"(compileSdkVersion\s+|compileSdk\s*=\s*)[0-9]+",
+                  r"\g<1>36",
                   source,
               )
               if count:
                   path.write_text(updated)
                   print(f"Updated {path} to compileSdk 36")
               else:
-                  print(f"No numeric compileSdk declaration changed in {path}")
+                  raise SystemExit(f"Could not find a numeric compileSdk declaration in {path}")
           PY
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
