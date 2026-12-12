@@ -150,6 +150,7 @@ class OverviewPage extends StatelessWidget {
         ]),
       )),
       SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: _WeeklyChart(store: store))),
+      SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(20, 14, 20, 0), child: _CategoryBreakdown(store: store))),
       SliverToBoxAdapter(child: Padding(
         padding: const EdgeInsets.fromLTRB(22, 24, 18, 8),
         child: Row(children: [
@@ -275,6 +276,53 @@ class _WeeklyChart extends StatelessWidget {
         }),
       )),
     );
+  }
+}
+
+class _CategoryBreakdown extends StatelessWidget {
+  const _CategoryBreakdown({required this.store});
+  final MontraStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AnimatedBuilder(animation: store, builder: (context, _) {
+      final now = DateTime.now();
+      final totals = <String, double>{};
+      for (final item in store.transactions) {
+        if (item.type != TransactionType.expense ||
+            item.date.year != now.year || item.date.month != now.month) continue;
+        totals.update(item.category, (value) => value + item.amount, ifAbsent: () => item.amount);
+      }
+      final entries = totals.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+      final maximum = entries.isEmpty ? 0.0 : entries.first.value;
+      return Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(color: theme.colorScheme.surface, borderRadius: BorderRadius.circular(20), border: Border.all(color: theme.dividerColor.withValues(alpha: .35))),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('This month by category', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 14),
+          if (entries.isEmpty)
+            Text('Your category breakdown will appear after you add expenses this month.', style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant))
+          else
+            ...entries.take(5).map((entry) => Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Column(children: [
+                Row(children: [
+                  Expanded(child: Text(entry.key, style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600))),
+                  Text(money(store, entry.value), style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700)),
+                ]),
+                const SizedBox(height: 7),
+                ClipRRect(borderRadius: BorderRadius.circular(12), child: LinearProgressIndicator(
+                  value: entry.value / maximum, minHeight: 5,
+                  backgroundColor: theme.colorScheme.onSurface.withValues(alpha: .07),
+                  color: const Color(0xFF9BE3C0),
+                )),
+              ]),
+            )),
+        ]),
+      );
+    });
   }
 }
 
