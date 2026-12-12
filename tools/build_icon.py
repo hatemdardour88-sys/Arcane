@@ -1,130 +1,98 @@
 from __future__ import annotations
 
-from math import hypot
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageChops
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets"
 SIZE = 1024
 
-
-def cubic(p0: tuple[float, float], p1: tuple[float, float],
-          p2: tuple[float, float], p3: tuple[float, float],
-          steps: int = 180) -> list[tuple[int, int]]:
-    points: list[tuple[int, int]] = []
-    for index in range(steps + 1):
-        t = index / steps
-        u = 1.0 - t
-        x = (u ** 3) * p0[0] + 3 * (u ** 2) * t * p1[0] + 3 * u * (t ** 2) * p2[0] + (t ** 3) * p3[0]
-        y = (u ** 3) * p0[1] + 3 * (u ** 2) * t * p1[1] + 3 * u * (t ** 2) * p2[1] + (t ** 3) * p3[1]
-        points.append((round(x), round(y)))
-    return points
+# Traced from the supplied ARCANE mark. Coordinates use a 512x512 canvas.
+# Four independent polygons preserve the logo's original negative-space cuts.
+MARK_POLYGONS = [
+    [(307.50, 214.22), (266.47, 251.91), (263.96, 255.26),
+     (359.43, 376.69), (406.33, 376.69)],
+    [(283.22, 174.86), (149.22, 303.83), (105.67, 375.85),
+     (299.13, 201.66)],
+    [(255.58, 129.64), (186.07, 243.53), (274.01, 158.95)],
+    [(208.68, 296.29), (124.94, 376.69), (152.57, 376.69)],
+]
 
 
-def colour_mix(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tuple[int, int, int]:
-    t = max(0.0, min(1.0, t))
-    return tuple(round(a[i] * (1.0 - t) + b[i] * t) for i in range(3))
+def build_icon() -> Image.Image:
+    gradient_row = Image.new("RGB", (SIZE, 1))
+    gradient_row.putdata([
+        (
+            round(18 + (35 - 18) * x / (SIZE - 1)),
+            round(22 + (43 - 22) * x / (SIZE - 1)),
+            round(31 + (57 - 31) * x / (SIZE - 1)),
+        )
+        for x in range(SIZE)
+    ])
+    background = gradient_row.resize((SIZE, SIZE))
 
-
-def ribbon_colour(x: int) -> tuple[int, int, int]:
-    stops = [(0, (120, 226, 244)), (520, (112, 164, 255)), (1023, (194, 151, 250))]
-    for index in range(len(stops) - 1):
-        x0, c0 = stops[index]
-        x1, c1 = stops[index + 1]
-        if x <= x1:
-            return colour_mix(c0, c1, (x - x0) / (x1 - x0))
-    return stops[-1][1]
-
-
-def build_artwork() -> Image.Image:
-    transparent = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-    background = Image.new("RGBA", (SIZE, SIZE))
-    pixels = background.load()
-
-    for y in range(SIZE):
-        for x in range(SIZE):
-            diagonal = (x * 0.62 + y * 0.38) / (SIZE - 1)
-            base = colour_mix((18, 22, 36), (7, 9, 17), diagonal)
-            distance = hypot(x - 505, y - 420)
-            halo = max(0.0, 1.0 - distance / 690.0) ** 2
-            pixels[x, y] = (
-                min(255, round(base[0] + 20 * halo)),
-                min(255, round(base[1] + 28 * halo)),
-                min(255, round(base[2] + 58 * halo)),
-                255,
-            )
+    # Quiet blue-grey bloom, consistent with ARCANE's graphite theme.
+    bloom = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    ImageDraw.Draw(bloom).ellipse((130, 120, 900, 890), fill=(67, 87, 116, 34))
+    bloom = bloom.filter(ImageFilter.GaussianBlur(190))
+    background = Image.alpha_composite(background.convert("RGBA"), bloom)
 
     rounded = Image.new("L", (SIZE, SIZE), 0)
-    ImageDraw.Draw(rounded).rounded_rectangle((22, 22, 1002, 1002), radius=232, fill=255)
-    icon = Image.composite(background, transparent, rounded)
-
-    first = cubic((225, 820), (245, 480), (390, 205), (512, 205))
-    second = cubic((512, 205), (634, 205), (779, 480), (799, 820))
-    arch = first + second[1:]
-
-    # A low, soft halo gives the glass ribbon separation from the dark surface.
-    glow_mask = Image.new("L", (SIZE, SIZE), 0)
-    glow_draw = ImageDraw.Draw(glow_mask)
-    glow_draw.line(arch, fill=145, width=236, joint="curve")
-    cap = 118
-    for x, y in (arch[0], arch[-1]):
-        glow_draw.ellipse((x-cap, y-cap, x+cap, y+cap), fill=145)
-    glow_mask = glow_mask.filter(ImageFilter.GaussianBlur(58))
-    glow_mask = ImageChops.multiply(glow_mask, rounded)
-    glow = Image.new("RGBA", (SIZE, SIZE), (87, 126, 222, 0))
-    glow.putalpha(glow_mask.point(lambda value: round(value * 0.52)))
-    icon = Image.alpha_composite(icon, glow)
-
-    # The ribbon uses a left-to-right cyan, ice-blue and lavender gradient.
-    ribbon = Image.new("RGBA", (SIZE, SIZE))
-    ribbon_pixels = ribbon.load()
-    for x in range(SIZE):
-        colour = ribbon_colour(x)
-        for y in range(SIZE):
-            light = 1.0 - 0.10 * (y / (SIZE - 1))
-            ribbon_pixels[x, y] = (
-                round(colour[0] * light),
-                round(colour[1] * light),
-                round(colour[2] * light),
-                255,
-            )
-
-    ribbon_mask = Image.new("L", (SIZE, SIZE), 0)
-    ribbon_draw = ImageDraw.Draw(ribbon_mask)
-    ribbon_width = 162
-    ribbon_draw.line(arch, fill=255, width=ribbon_width, joint="curve")
-    end_radius = ribbon_width // 2
-    for x, y in (arch[0], arch[-1]):
-        ribbon_draw.ellipse((x-end_radius, y-end_radius, x+end_radius, y+end_radius), fill=255)
-    icon = Image.composite(ribbon, icon, ribbon_mask)
-
-    # A restrained specular edge suggests glass without adding a noisy 3-D effect.
-    highlight = cubic((242, 770), (263, 465), (402, 274), (506, 274), 120)
-    shine = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-    ImageDraw.Draw(shine).line(highlight, fill=(255, 255, 255, 100), width=7)
-    icon = Image.alpha_composite(icon, shine)
-
-    outline = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-    ImageDraw.Draw(outline).rounded_rectangle(
-        (22, 22, 1002, 1002), radius=232,
-        outline=(255, 255, 255, 26), width=3,
+    ImageDraw.Draw(rounded).rounded_rectangle(
+        (12, 12, SIZE - 12, SIZE - 12), radius=226, fill=255
     )
-    icon = Image.alpha_composite(icon, outline)
-    return icon.resize((512, 512), Image.Resampling.LANCZOS)
+    canvas = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    canvas = Image.composite(background, canvas, rounded)
+
+    # Render at 1024px then downsample for clean edges at every Windows icon size.
+    points = [
+        [(round(x * 2), round(y * 2)) for x, y in polygon]
+        for polygon in MARK_POLYGONS
+    ]
+
+    shadow = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    shadow_draw = ImageDraw.Draw(shadow)
+    for polygon in points:
+        shadow_draw.polygon([(x, y + 13) for x, y in polygon], fill=(0, 0, 0, 85))
+    shadow = shadow.filter(ImageFilter.GaussianBlur(20))
+    shadow.putalpha(ImageChops.multiply(shadow.getchannel("A"), rounded))
+    canvas = Image.alpha_composite(canvas, shadow)
+
+    mark = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    mark_draw = ImageDraw.Draw(mark)
+    for polygon in points:
+        mark_draw.polygon(polygon, fill=(244, 247, 252, 255))
+    mark.putalpha(ImageChops.multiply(mark.getchannel("A"), rounded))
+    canvas = Image.alpha_composite(canvas, mark)
+
+    rim = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+    ImageDraw.Draw(rim).rounded_rectangle(
+        (13, 13, SIZE - 13, SIZE - 13),
+        radius=225,
+        outline=(231, 239, 250, 22),
+        width=3,
+    )
+    return Image.alpha_composite(canvas, rim)
 
 
 def main() -> None:
     ASSETS.mkdir(parents=True, exist_ok=True)
-    icon = build_artwork()
-    icon.save(ASSETS / "arcane.png", format="PNG", optimize=True)
+    icon = build_icon()
+    png = icon.resize((512, 512), Image.Resampling.LANCZOS)
+    png_path = ASSETS / "arcane.png"
+    ico_path = ASSETS / "arcane.ico"
+    png.save(png_path, format="PNG", optimize=True)
     icon.save(
-        ASSETS / "arcane.ico",
+        ico_path,
         format="ICO",
         sizes=[(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (16, 16)],
     )
-    print("Generated assets/arcane.png and assets/arcane.ico")
+    if not png_path.is_file() or not ico_path.is_file():
+        raise RuntimeError("ARCANE icon generation did not create both output files.")
+    if png.size != (512, 512):
+        raise RuntimeError("ARCANE PNG icon has an unexpected size.")
+    print("Generated the supplied ARCANE mark as assets/arcane.png and assets/arcane.ico")
 
 
 if __name__ == "__main__":

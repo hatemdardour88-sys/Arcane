@@ -44,7 +44,7 @@ ARCANE's desktop shell is being redesigned around a vertical workspace-and-tab s
 
 ## Build and packaging
 
-Before configuring a local Windows build, install Pillow with `python -m pip install pillow`, then run `python tools/build_icon.py`. The script renders the original ARCANE arch mark into the Qt PNG resource and a multi-size Windows ICO. The Windows CI workflow does this automatically.
+Before configuring a local Windows build, install Pillow with `python -m pip install pillow`, then run `python tools/build_icon.py`. The script renders the supplied ARCANE logo from `assets/arcane.svg` into the Qt PNG resource and a multi-size Windows ICO. The Windows CI workflow does this automatically.
 
 GitHub Actions builds ARCANE on Windows and packages a per-user installer with Inno Setup. Do not treat an artifact from an older commit as a current release: use only the installer artifact associated with the latest successful workflow run.
 

@@ -1,37 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="surface" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#101421"/>
-      <stop offset=".55" stop-color="#0a0d18"/>
-      <stop offset="1" stop-color="#17172a"/>
-    </linearGradient>
-    <radialGradient id="halo" cx="50%" cy="47%" r="58%">
-      <stop offset="0" stop-color="#344d83" stop-opacity=".58"/>
-      <stop offset="1" stop-color="#101421" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="ribbon" x1="0" y1="1" x2="1" y2="0">
-      <stop offset="0" stop-color="#79e6f4"/>
-      <stop offset=".44" stop-color="#78aaff"/>
-      <stop offset="1" stop-color="#c49aff"/>
-    </linearGradient>
-    <filter id="glow" x="0%" y="0%" width="100%" height="100%">
-      <feGaussianBlur stdDeviation="18"/>
-    </filter>
-    <clipPath id="iconClip">
-      <rect x="8" y="8" width="496" height="496" rx="118"/>
-    </clipPath>
-  </defs>
-  <rect x="8" y="8" width="496" height="496" rx="118" fill="url(#surface)"/>
-  <rect x="8" y="8" width="496" height="496" rx="118" fill="url(#halo)"/>
-  <g clip-path="url(#iconClip)">
-    <path d="M126 404 C143 258 202 121 256 121 C310 121 369 258 386 404"
-          fill="none" stroke="#78aaff" stroke-width="94" stroke-linecap="round"
-          opacity=".30" filter="url(#glow)"/>
-    <path d="M126 404 C143 258 202 121 256 121 C310 121 369 258 386 404"
-          fill="none" stroke="url(#ribbon)" stroke-width="76" stroke-linecap="round"/>
-    <path d="M143 373 C164 244 210 147 256 145"
-          fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity=".28"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="ARCANE logo">
+  <title>ARCANE</title>
+  <g fill="#F4F7FC" fill-rule="evenodd">
+    <path d="M 307.5 214.22 L 266.47 251.91 L 263.96 255.26 L 359.43 376.69 L 406.33 376.69 Z"/>
+    <path d="M 283.22 174.86 L 149.22 303.83 L 105.67 375.85 L 299.13 201.66 Z"/>
+    <path d="M 255.58 129.64 L 186.07 243.53 L 274.01 158.95 Z"/>
+    <path d="M 208.68 296.29 L 124.94 376.69 L 152.57 376.69 Z"/>
   </g>
-  <rect x="8.5" y="8.5" width="495" height="495" rx="117.5"
-        fill="none" stroke="#ffffff" stroke-opacity=".12"/>
 </svg>
