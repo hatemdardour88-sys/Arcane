@@ -177,8 +177,12 @@ public:
 private:
     static bool matchesDomain(const QSet<QString> &rules, const QString &host)
     {
-        for (const QString &domain : rules)
-            if (host == domain || host.endsWith("." + domain)) return true;
+        if (rules.contains(host)) return true;
+        int separator = host.indexOf('.');
+        while (separator >= 0) {
+            if (rules.contains(host.mid(separator + 1))) return true;
+            separator = host.indexOf('.', separator + 1);
+        }
         return false;
     }
 
