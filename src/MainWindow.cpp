@@ -4,6 +4,12 @@
 #include <QIcon>
 #include <QPainter>
 #include <QPainterPath>
+#include <QColorDialog>
+#include <QSlider>
+#include <QRandomGenerator>
+#include <QImage>
+#include <QJsonDocument>
+#include <QUrl>
 #include <QPixmap>
 #include <QtMath>
 #include <QSignalBlocker>
@@ -1157,17 +1163,42 @@ void MainWindow::updateAddressBar()
 void MainWindow::setTheme(bool dark)
 {
     m_darkTheme = dark;
-    const QString window = dark ? "#17151d" : "#f6f4f8";
-    const QString sidebar = dark ? "#1d1a24" : "#efecf3";
-    const QString surface = dark ? "#25212d" : "#ffffff";
-    const QString raised = dark ? "#2b2634" : "#faf9fc";
-    const QString text = dark ? "#f4f0f7" : "#292532";
-    const QString muted = dark ? "#a49bad" : "#777181";
-    const QString hover = dark ? "#302b3a" : "#e6e1ec";
-    const QString selected = dark ? "#393144" : "#e4dced";
-    const QString border = dark ? "#383241" : "#dfd9e6";
-    const QString accent = dark ? "#d1b2f1" : "#79539a";
-    qApp->setStyleSheet(QString(R"(
+    ThemeDefinition theme = ThemeManager::load(m_currentWorkspace);
+    QSettings settings;
+    const QString workspaceKey = "themes/workspaces/" + QString::fromLatin1(QUrl::toPercentEncoding(m_currentWorkspace));
+    if (!settings.contains(workspaceKey) && settings.contains("appearance/mode"))
+        theme.appearance = m_themeMode;
+    const ThemePalette colors = ThemeManager::palette(theme, dark);
+    const QString window = colors.window;
+    const QString sidebar = colors.sidebar;
+    const QString surface = colors.surface;
+    const QString raised = colors.raised;
+    const QString text = colors.text;
+    const QString muted = colors.muted;
+    const QString hover = colors.hover;
+    const QString selected = colors.selected;
+    const QString border = colors.border;
+    const QString accent = colors.accent;
+
+    QString grainUrl;
+    if (theme.grain > 0) {
+        const QString textureDir = QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation))
+            .filePath("Theme");
+        QDir().mkpath(textureDir);
+        const QString texturePath = QDir(textureDir).filePath("grain.png");
+        QImage texture(64, 64, QImage::Format_ARGB32);
+        const int alpha = qBound(0, theme.grain * 2, 24);
+        for (int y = 0; y < texture.height(); ++y) {
+            for (int x = 0; x < texture.width(); ++x) {
+                const int value = QRandomGenerator::global()->bounded(110, 246);
+                texture.setPixelColor(x, y, QColor(value, value, value, alpha));
+            }
+        }
+        texture.save(texturePath, "PNG");
+        grainUrl = QUrl::fromLocalFile(texturePath).toString();
+    }
+
+    QString sheet = QString(R"(
 QMainWindow,QWidget{background:%1;color:%5;font-family:'Segoe UI';font-size:13px}
 #sidebar{background:%2;border-right:1px solid %9}
 #brand{font-size:15px;font-weight:750;letter-spacing:2px;padding:7px 5px 12px;text-align:left;background:transparent;color:%5}
@@ -1202,9 +1233,11 @@ QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0}
 QStatusBar{background:%2;color:%4;border-top:1px solid %9}
 QMessageBox,QDialog{background:%1}
 #splitDivider{background:%9;border:0}
-)").arg(window).arg(sidebar).arg(surface).arg(muted).arg(text).arg(accent).arg(hover).arg(selected).arg(border).arg(accent).arg(raised));
+)").arg(window).arg(sidebar).arg(surface).arg(muted).arg(text).arg(accent).arg(hover).arg(selected).arg(border).arg(accent).arg(raised);
+    if (!grainUrl.isEmpty())
+        sheet.replace("#sidebar{background:%2;", "#sidebar{background:%2;background-image:url('" + grainUrl + "');background-repeat:repeat;");
+    qApp->setStyleSheet(sheet);
 }
-
 
 void MainWindow::syncSidebarTabs()
 {
@@ -2082,6 +2115,12 @@ void MainWindow::switchWorkspace(const QString &name)
     m_currentWorkspace = name;
     QSettings settings;
     settings.setValue("browser/currentWorkspace", name);
+    const ThemeDefinition workspaceTheme = ThemeManager::load(name);
+    m_themeMode = workspaceTheme.appearance;
+    const bool dark = m_themeMode == "System"
+        ? QApplication::palette().color(QPalette::Window).lightness() < 128
+        : m_themeMode == "Dark";
+    setTheme(dark);
     int firstVisible = -1;
     for (int i = 0; i < m_tabs->count(); ++i) {
         QWidget *page = m_tabs->widget(i);
@@ -2094,7 +2133,6 @@ void MainWindow::switchWorkspace(const QString &name)
     updateAddressBar();
     applyMemoryPolicy();
 }
-
 
 
 
@@ -2576,6 +2614,9 @@ void MainWindow::createWorkspace()
 void MainWindow::setThemeMode(const QString &mode)
 {
     m_themeMode = mode;
+    ThemeDefinition theme = ThemeManager::load(m_currentWorkspace);
+    theme.appearance = mode;
+    ThemeManager::save(m_currentWorkspace, theme);
     QSettings settings;
     settings.setValue("appearance/mode", mode);
     const bool dark = mode == "System"
