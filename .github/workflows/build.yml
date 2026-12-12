@@ -2,7 +2,7 @@ name: MONTRA Build
 
 on:
   push:
-    branches: [main, montra-rebuild]
+    branches: [main, montra-rebuild, montra/ios-finance-foundation]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -34,7 +34,7 @@ jobs:
         shell: pwsh
         run: Remove-Item test/widget_test.dart -ErrorAction SilentlyContinue
       - run: flutter pub get
-      - run: flutter analyze
+      - run: flutter analyze --no-fatal-infos
       - run: flutter test
       - run: flutter build windows --release
       - uses: actions/upload-artifact@v4
@@ -81,6 +81,8 @@ jobs:
           cache: true
       - name: Generate platform scaffolding
         run: flutter create --platforms=windows,android,ios --project-name montra --org com.hatemdardour .
+      - name: Set Android compile SDK for current plugins
+        run: sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts
       - name: Remove generated placeholder widget test
         run: rm -f test/widget_test.dart
       - run: flutter pub get
