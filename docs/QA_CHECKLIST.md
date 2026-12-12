@@ -6,7 +6,9 @@ This checklist records what must be exercised on a real Windows machine before a
 - [ ] Install from the generated per-user installer on a clean Windows 10/11 x64 account.
 - [ ] Launch ARCANE from the Start Menu and optional desktop shortcut.
 - [ ] Confirm the app starts without an administrator prompt.
+- [ ] Confirm the supplied ARCANE logo appears in the window, taskbar, Start Menu shortcut, and installer wizard; check that no generic/blank icon remains.
 - [ ] Confirm WebEngine helper processes, resources, locales, and Qt plugins are deployed.
+- [ ] Open Notes and Settings, then use Home/New Tab to return to the browser; confirm the active tab and address bar are restored.
 - [ ] Uninstall ARCANE and verify the uninstaller removes application files without silently deleting user browsing data.
 
 ## Normal profile persistence
