@@ -1,20 +1,19 @@
-# Build output
-/build/
-/cmake-build-*/
-/out/
-
-# Qt Creator
-*.user
-*.user.*
-
-# Visual Studio
-.vs/
-x64/
-Debug/
-Release/
-
-# Generated files
-CMakeCache.txt
-CMakeFiles/
-cmake_install.cmake
-Makefile
+# Dart / Flutter
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.metadata
+# IDEs
+.idea/
+.vscode/
+*.iml
+# Signing / secrets
+*.jks
+*.keystore
+key.properties
+*.p12
+*.mobileprovision
