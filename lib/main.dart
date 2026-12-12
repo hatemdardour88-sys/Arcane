@@ -334,13 +334,21 @@ class ActivityPage extends StatefulWidget {
 
 class _ActivityPageState extends State<ActivityPage> {
   String query = '';
+  String filter = 'All';
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final items = widget.store.latestTransactions.where((item) =>
-      item.title.toLowerCase().contains(query.toLowerCase()) ||
-      item.category.toLowerCase().contains(query.toLowerCase())
-    ).toList();
+    final normalizedQuery = query.trim().toLowerCase();
+    final items = widget.store.latestTransactions.where((item) {
+      final matchesQuery = normalizedQuery.isEmpty ||
+        item.title.toLowerCase().contains(normalizedQuery) ||
+        item.category.toLowerCase().contains(normalizedQuery) ||
+        item.note.toLowerCase().contains(normalizedQuery);
+      final matchesType = filter == 'All' ||
+        (filter == 'Income' && item.type == TransactionType.income) ||
+        (filter == 'Expenses' && item.type == TransactionType.expense);
+      return matchesQuery && matchesType;
+    }).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(padding: const EdgeInsets.fromLTRB(22, 24, 22, 16), child: Text('Activity', style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800))),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: TextField(
@@ -348,8 +356,18 @@ class _ActivityPageState extends State<ActivityPage> {
         decoration: const InputDecoration(hintText: 'Search transactions', prefixIcon: Icon(Icons.search_rounded)),
       )),
       const SizedBox(height: 12),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: SegmentedButton<String>(
+        segments: const [
+          ButtonSegment(value: 'All', label: Text('All')),
+          ButtonSegment(value: 'Income', label: Text('Income')),
+          ButtonSegment(value: 'Expenses', label: Text('Expenses')),
+        ],
+        selected: {filter},
+        onSelectionChanged: (values) => setState(() => filter = values.first),
+      )),
+      const SizedBox(height: 12),
       Expanded(child: items.isEmpty
-        ? const _EmptyState(message: 'No transactions match your search.')
+        ? const _EmptyState(message: 'No transactions match these filters.')
         : ListView.separated(
             padding: const EdgeInsets.fromLTRB(18, 4, 18, 90),
             itemCount: items.length,
