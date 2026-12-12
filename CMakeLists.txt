@@ -22,6 +22,12 @@ target_link_libraries(arcane PRIVATE
     Qt6::Network
 )
 
+qt_add_resources(arcane "arcane_assets"
+    PREFIX "/"
+    FILES assets/arcane.png
+)
+
 if(WIN32)
+    target_sources(arcane PRIVATE arcane.rc)
     set_target_properties(arcane PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()
