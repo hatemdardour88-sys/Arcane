@@ -18,7 +18,7 @@ def load_mark_polygons() -> list[list[tuple[float, float]]]:
     polygons: list[list[tuple[float, float]]] = []
     for node in root.iter():
         if node.tag.endswith("path"):
-            values = re.findall(r"[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)", node.attrib.get("d", ""))
+            values = re.findall(r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)", node.attrib.get("d", ""))
             if len(values) < 6 or len(values) % 2:
                 raise ValueError(f"Invalid polygon path in {svg_path}")
             polygon = [
