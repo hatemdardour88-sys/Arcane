@@ -272,6 +272,37 @@ QIcon makeSidebarIcon(const QString &name)
     return QIcon(pixmap);
 }
 
+class SlashNotesEditor final : public QTextEdit
+{
+public:
+    using CommandHandler = std::function<void(const QString &)>;
+    explicit SlashNotesEditor(QWidget *parent = nullptr) : QTextEdit(parent) {}
+    void setCommandHandler(CommandHandler handler) { m_handler = std::move(handler); }
+protected:
+    void keyPressEvent(QKeyEvent *event) override
+    {
+        if (event->key() == Qt::Key_Slash && textCursor().block().text().trimmed().isEmpty()) {
+            QMenu menu(this);
+            const QList<QPair<QString,QString>> commands = {
+                {"Text","text"},{"Heading 1","h1"},{"Heading 2","h2"},{"Heading 3","h3"},
+                {"Bulleted list","bullets"},{"Numbered list","numbers"},{"To-do item","todo"},
+                {"Quote","quote"},{"Code block","code"},{"Callout","callout"},{"Table","table"},{"Divider","divider"}
+            };
+            for (const auto &entry : commands) {
+                QAction *action = menu.addAction(entry.first);
+                action->setData(entry.second);
+            }
+            QAction *chosen = menu.exec(mapToGlobal(cursorRect().bottomRight()));
+            if (chosen && m_handler) m_handler(chosen->data().toString());
+            event->accept();
+            return;
+        }
+        QTextEdit::keyPressEvent(event);
+    }
+private:
+    CommandHandler m_handler;
+};
+
 class WindowDragArea final : public QWidget
 {
 public:
@@ -1458,7 +1489,7 @@ void MainWindow::buildNotesWorkspace(QWidget *parent)
     m_notesTitle = new QLineEdit(right); m_notesTitle->setPlaceholderText("Untitled"); m_notesTitle->setStyleSheet("font-size:30px;font-weight:750;border:0;background:transparent;padding:8px 0;");
     auto *meta = new QLabel("Saved automatically · Stored locally on this device",right); meta->setStyleSheet("color:#9993a3;font-size:11px;background:transparent;");
     auto *tools = new QToolBar(right); tools->setMovable(false); tools->setStyleSheet("QToolBar{border:0;spacing:5px;background:transparent;} QToolButton{padding:7px 10px;border-radius:7px;}");
-    m_notesEditor = new QTextEdit(right); m_notesEditor->setAcceptRichText(true); m_notesEditor->setPlaceholderText("Start writing…");
+    m_notesEditor = new SlashNotesEditor(right); m_notesEditor->setAcceptRichText(true); m_notesEditor->setPlaceholderText("Start writing…  ·  Type / for blocks");
     m_notesEditor->setStyleSheet("QTextEdit{border:0;background:transparent;font-size:15px;padding:8px 0;}");
     auto action=[&](const QString &name,auto fn){QAction *a=tools->addAction(name);connect(a,&QAction::triggered,right,fn);};
     action("Text",[this]{m_notesEditor->setFocus();});
@@ -1473,6 +1504,19 @@ void MainWindow::buildNotesWorkspace(QWidget *parent)
     action("Callout",[this]{QTextCursor c=m_notesEditor->textCursor();QTextBlockFormat b;b.setBackground(QColor("#302a3a"));b.setLeftMargin(16);b.setTopMargin(5);b.setBottomMargin(5);c.mergeBlockFormat(b);});
     action("Table",[this]{m_notesEditor->textCursor().insertTable(2,2);});
     action("Divider",[this]{m_notesEditor->textCursor().insertHtml("<hr/>");});
+    static_cast<SlashNotesEditor *>(m_notesEditor)->setCommandHandler([this](const QString &command) {
+        QTextCursor cursor=m_notesEditor->textCursor();
+        if(command=="h1"||command=="h2"||command=="h3"){QTextBlockFormat b;b.setHeadingLevel(command=="h1"?1:command=="h2"?2:3);cursor.mergeBlockFormat(b);}
+        else if(command=="bullets")cursor.insertList(QTextListFormat::ListDisc);
+        else if(command=="numbers")cursor.insertList(QTextListFormat::ListDecimal);
+        else if(command=="todo")cursor.insertText("☐  ");
+        else if(command=="quote"){QTextBlockFormat b;b.setLeftMargin(22);b.setBackground(QColor("#302a3a"));cursor.mergeBlockFormat(b);QTextCharFormat f;f.setFontItalic(true);cursor.mergeCharFormat(f);}
+        else if(command=="code"){QTextBlockFormat b;b.setBackground(QColor("#24212b"));b.setLeftMargin(12);cursor.mergeBlockFormat(b);QTextCharFormat f;f.setFontFamily("Consolas");f.setForeground(QColor("#d8c7ed"));cursor.mergeCharFormat(f);}
+        else if(command=="callout"){QTextBlockFormat b;b.setBackground(QColor("#302a3a"));b.setLeftMargin(16);b.setTopMargin(5);b.setBottomMargin(5);cursor.mergeBlockFormat(b);}
+        else if(command=="table")cursor.insertTable(2,2);
+        else if(command=="divider")cursor.insertHtml("<hr/>");
+        m_notesEditor->setFocus();
+    });
     rl->addWidget(m_notesTitle);rl->addWidget(meta);rl->addWidget(tools);rl->addWidget(m_notesEditor,1);
     split->addWidget(left);split->addWidget(right);split->setStretchFactor(1,1);split->setSizes({245,760});root->addWidget(split,1);
     auto *timer=new QTimer(parent);timer->setSingleShot(true);timer->setInterval(700);
